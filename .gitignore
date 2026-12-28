@@ -1,0 +1,33 @@
+# Root ignores
+.DS_Store
+Thumbs.db
+releases/
+*.apk
+*.aab
+
+# Backend uploads
+backend/uploads/cucian/*.jpg
+backend/uploads/cucian/*.jpeg
+backend/uploads/cucian/*.png
+backend/uploads/cucian/*.webp
+!backend/uploads/cucian/.gitkeep
+
+# Flutter / Android generated & build caches
+mobile/.dart_tool/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/.packages
+mobile/.pub-cache/
+mobile/.pub/
+mobile/build/
+mobile/android/.gradle/
+mobile/android/local.properties
+mobile/android/**/GeneratedPluginRegistrant.java
+mobile/android/**/GeneratedPluginRegistrant.kt
+*.iml
+.idea/
+.vscode/
+
+# Python test caches
+__pycache__/
+*.pyc
