@@ -1,9 +1,8 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import '../models/transaksi_cucian.dart';
 import '../utils/formatters.dart';
+import 'platform_image.dart';
 
 class TransaksiCard extends StatelessWidget {
   final TransaksiCucian transaksi;
@@ -200,12 +199,15 @@ class TransaksiCard extends StatelessWidget {
           itemCount: transaksi.localPhotoPaths.take(4).length,
           separatorBuilder: (_, _) => const SizedBox(width: 8),
           itemBuilder: (_, idx) {
-            final file = File(transaksi.localPhotoPaths[idx]);
             return ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: file.existsSync()
-                  ? Image.file(file, width: 52, height: 52, fit: BoxFit.cover)
-                  : _placeholderThumb(),
+              child: buildLocalPhotoImage(
+                transaksi.localPhotoPaths[idx],
+                width: 52,
+                height: 52,
+                fit: BoxFit.cover,
+                fallback: _placeholderThumb(),
+              ),
             );
           },
         ),

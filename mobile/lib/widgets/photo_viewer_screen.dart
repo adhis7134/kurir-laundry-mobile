@@ -1,9 +1,8 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import '../models/cucian_photo.dart';
 import '../utils/formatters.dart';
+import 'platform_image.dart';
 
 class PhotoViewerScreen extends StatefulWidget {
   final List<CucianPhoto> photos;
@@ -85,10 +84,11 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
 
   Widget _buildImage(CucianPhoto photo) {
     if (photo.localPath != null && photo.localPath!.isNotEmpty) {
-      final file = File(photo.localPath!);
-      if (file.existsSync()) {
-        return Image.file(file, fit: BoxFit.contain);
-      }
+      return buildLocalPhotoImage(
+        photo.localPath!,
+        fit: BoxFit.contain,
+        fallback: _brokenImage(),
+      );
     }
 
     final url = Formatters.photoUrl(
@@ -106,18 +106,22 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
           child: CircularProgressIndicator(color: Colors.white),
         );
       },
-      errorBuilder: (_, _, _) => const Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.broken_image_outlined, color: Colors.white54, size: 56),
-          SizedBox(height: 12),
-          Text(
-            'Foto tidak dapat dimuat.\nPastikan tersambung ke server XAMPP.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white70),
-          ),
-        ],
-      ),
+      errorBuilder: (_, _, _) => _brokenImage(),
+    );
+  }
+
+  Widget _brokenImage() {
+    return const Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.broken_image_outlined, color: Colors.white54, size: 56),
+        SizedBox(height: 12),
+        Text(
+          'Foto tidak dapat dimuat.\nPastikan tersambung ke server XAMPP.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Colors.white70),
+        ),
+      ],
     );
   }
 }

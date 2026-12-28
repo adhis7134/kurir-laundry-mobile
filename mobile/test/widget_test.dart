@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 
 import 'package:kurir_laundry_app/main.dart';
 import 'package:kurir_laundry_app/models/laundry_partner.dart';
+import 'package:kurir_laundry_app/models/picked_photo.dart';
 import 'package:kurir_laundry_app/models/transaksi_cucian.dart';
 import 'package:kurir_laundry_app/services/api_service.dart';
 import 'package:kurir_laundry_app/services/local_storage_service.dart';
@@ -14,6 +15,8 @@ import 'package:kurir_laundry_app/state/app_controller.dart';
 import 'package:kurir_laundry_app/utils/formatters.dart';
 
 class _FakeStorage extends LocalStorageService {
+  _FakeStorage() : super.base();
+
   String _url = 'http://127.0.0.1/kurir-laundry-api';
   String? _lastSync;
 
@@ -48,10 +51,31 @@ class _FakeStorage extends LocalStorageService {
   Future<void> upsertTransactionCache(TransaksiCucian item) async {}
 
   @override
+  Future<List<String>> persistDraftPhotos(
+    String clientUid,
+    List<PickedPhoto> photos,
+  ) async =>
+      const [];
+
+  @override
+  Future<List<PickedPhoto>> loadDraftPhotosForUpload(
+          TransaksiCucian draft) async =>
+      const [];
+
+  @override
+  Future<void> saveOfflineDraft(TransaksiCucian draft) async {}
+
+  @override
   Future<List<TransaksiCucian>> loadOfflineDrafts() async => const [];
 
   @override
+  Future<void> deleteOfflineDraft(String clientUid) async {}
+
+  @override
   Future<int> estimateCacheBytes() async => 2048;
+
+  @override
+  Future<void> clearReadCacheKeepDrafts() async {}
 }
 
 void main() {

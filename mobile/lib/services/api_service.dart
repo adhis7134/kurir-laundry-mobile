@@ -1,9 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
 import '../models/laundry_partner.dart';
+import '../models/picked_photo.dart';
 import '../models/transaksi_cucian.dart';
 import '../utils/formatters.dart';
 
@@ -57,11 +58,12 @@ class ApiService {
       return _decodeResponse(response);
     } on ApiException {
       rethrow;
-    } on SocketException {
+    } on TimeoutException {
       throw const ApiException(
-          'Tidak dapat terhubung ke server XAMPP. Pastikan HP & laptop satu Wi-Fi dan Apache aktif.');
-    } on HttpException {
-      throw const ApiException('Koneksi HTTP ke server gagal.');
+          'Koneksi ke server XAMPP timeout. Periksa Apache dan jaringan.');
+    } on http.ClientException {
+      throw const ApiException(
+          'Tidak dapat terhubung ke server XAMPP. Pastikan Apache aktif dan alamat server benar.');
     } catch (e) {
       throw ApiException('Gagal menghubungi server: $e');
     }
@@ -80,9 +82,11 @@ class ApiService {
       return _decodeResponse(response);
     } on ApiException {
       rethrow;
-    } on SocketException {
+    } on TimeoutException {
+      throw const ApiException('Waktu koneksi habis saat mengirim data.');
+    } on http.ClientException {
       throw const ApiException(
-          'Server XAMPP tidak terjangkau. Periksa IP server atau mode Wi-Fi.');
+          'Server XAMPP tidak terjangkau. Periksa IP server atau status Apache.');
     } catch (e) {
       throw ApiException('Gagal mengirim data: $e');
     }
@@ -193,7 +197,7 @@ class ApiService {
     String status = 'Dikirim ke Laundry',
     String? clientUid,
     String? waktuKirim,
-    List<String> photoPaths = const [],
+    List<PickedPhoto> photos = const [],
   }) async {
     try {
       final request =
@@ -215,11 +219,14 @@ class ApiService {
         request.fields['waktu_kirim'] = waktuKirim;
       }
 
-      for (final path in photoPaths) {
-        final file = File(path);
-        if (await file.exists()) {
-          request.files.add(await http.MultipartFile.fromPath('foto[]', path));
-        }
+      for (final photo in photos) {
+        request.files.add(
+          http.MultipartFile.fromBytes(
+            'foto[]',
+            photo.bytes,
+            filename: photo.name,
+          ),
+        );
       }
 
       final streamed =
@@ -231,7 +238,9 @@ class ApiService {
       );
     } on ApiException {
       rethrow;
-    } on SocketException {
+    } on TimeoutException {
+      throw const ApiException('Waktu koneksi habis saat upload transaksi.');
+    } on http.ClientException {
       throw const ApiException('Tidak dapat terhubung ke server XAMPP.');
     } catch (e) {
       throw ApiException('Gagal mengirim transaksi: $e');
@@ -269,8 +278,8 @@ class ApiService {
 
   Future<TransaksiCucian> uploadPhotos({
     required int idTransaksi,
-    required String kategoriFoto, // 'Kotor' | 'Bersih_Struk'
-    required List<String> photoPaths,
+    required String kategoriFoto,
+    required List<PickedPhoto> photos,
     String? nextStatus,
     String? statusBayar,
     double? beratKg,
@@ -285,11 +294,14 @@ class ApiService {
       if (beratKg != null) request.fields['berat_kg'] = '$beratKg';
       if (totalBiaya != null) request.fields['total_biaya'] = '$totalBiaya';
 
-      for (final path in photoPaths) {
-        final file = File(path);
-        if (await file.exists()) {
-          request.files.add(await http.MultipartFile.fromPath('foto[]', path));
-        }
+      for (final photo in photos) {
+        request.files.add(
+          http.MultipartFile.fromBytes(
+            'foto[]',
+            photo.bytes,
+            filename: photo.name,
+          ),
+        );
       }
 
       final streamed =
@@ -301,7 +313,9 @@ class ApiService {
       );
     } on ApiException {
       rethrow;
-    } on SocketException {
+    } on TimeoutException {
+      throw const ApiException('Waktu koneksi habis saat upload foto.');
+    } on http.ClientException {
       throw const ApiException('Tidak dapat terhubung ke server XAMPP.');
     } catch (e) {
       throw ApiException('Gagal mengunggah foto: $e');

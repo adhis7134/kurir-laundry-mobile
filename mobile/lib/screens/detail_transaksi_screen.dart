@@ -1,13 +1,13 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../models/cucian_photo.dart';
+import '../models/picked_photo.dart';
 import '../models/transaksi_cucian.dart';
 import '../state/app_controller.dart';
 import '../utils/formatters.dart';
 import '../widgets/photo_viewer_screen.dart';
+import '../widgets/platform_image.dart';
 
 class DetailTransaksiScreen extends StatefulWidget {
   final AppController controller;
@@ -94,14 +94,14 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
     );
     if (source == null) return;
 
-    final paths = <String>[];
+    final photos = <PickedPhoto>[];
     if (source == ImageSource.gallery) {
       final picked = await _picker.pickMultiImage(
         maxWidth: 1280,
         maxHeight: 1280,
         imageQuality: 70,
       );
-      paths.addAll(picked.map((f) => f.path));
+      photos.addAll(await Future.wait(picked.map(PickedPhoto.fromXFile)));
     } else {
       final picked = await _picker.pickImage(
         source: ImageSource.camera,
@@ -109,21 +109,21 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
         maxHeight: 1280,
         imageQuality: 70,
       );
-      if (picked != null) paths.add(picked.path);
+      if (picked != null) photos.add(await PickedPhoto.fromXFile(picked));
     }
-    if (paths.isEmpty) return;
+    if (photos.isEmpty) return;
 
     setState(() => _isBusy = true);
     try {
       final updated = await widget.controller.uploadPhotos(
         idTransaksi: _tx.idTransaksi,
         kategoriFoto: kategori,
-        photoPaths: paths,
+        photos: photos,
       );
       if (mounted) {
         setState(() => _tx = updated);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${paths.length} foto berhasil diupload.')),
+          SnackBar(content: Text('${photos.length} foto berhasil diupload.')),
         );
       }
     } catch (e) {
@@ -145,7 +145,7 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
       text: _tx.totalBiaya > 0 ? _tx.totalBiaya.toString() : '',
     );
     var statusBayar = _tx.statusBayar;
-    final selectedPaths = <String>[];
+    final selectedPhotos = <PickedPhoto>[];
 
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
@@ -160,9 +160,9 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
                 imageQuality: 70,
               );
               if (files.isNotEmpty) {
-                setModalState(
-                  () => selectedPaths.addAll(files.map((e) => e.path)),
-                );
+                final loaded =
+                    await Future.wait(files.map(PickedPhoto.fromXFile));
+                setModalState(() => selectedPhotos.addAll(loaded));
               }
             } else {
               final file = await _picker.pickImage(
@@ -172,7 +172,8 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
                 imageQuality: 70,
               );
               if (file != null) {
-                setModalState(() => selectedPaths.add(file.path));
+                final loaded = await PickedPhoto.fromXFile(file);
+                setModalState(() => selectedPhotos.add(loaded));
               }
             }
           }
@@ -218,20 +219,20 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
                       ),
                     ],
                   ),
-                  if (selectedPaths.isNotEmpty) ...[
+                  if (selectedPhotos.isNotEmpty) ...[
                     const SizedBox(height: 10),
                     SizedBox(
                       height: 86,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
-                        itemCount: selectedPaths.length,
+                        itemCount: selectedPhotos.length,
                         separatorBuilder: (_, _) => const SizedBox(width: 8),
                         itemBuilder: (_, idx) => Stack(
                           children: [
                             ClipRRect(
                               borderRadius: BorderRadius.circular(10),
-                              child: Image.file(
-                                File(selectedPaths[idx]),
+                              child: Image.memory(
+                                selectedPhotos[idx].bytes,
                                 width: 86,
                                 height: 86,
                                 fit: BoxFit.cover,
@@ -242,7 +243,7 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
                               right: 2,
                               child: InkWell(
                                 onTap: () => setModalState(
-                                  () => selectedPaths.removeAt(idx),
+                                  () => selectedPhotos.removeAt(idx),
                                 ),
                                 child: const CircleAvatar(
                                   radius: 11,
@@ -304,7 +305,7 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
                   const SizedBox(height: 16),
                   FilledButton.icon(
                     onPressed: () {
-                      if (selectedPaths.isEmpty) {
+                      if (selectedPhotos.isEmpty) {
                         ScaffoldMessenger.of(ctx).showSnackBar(
                           const SnackBar(
                             content: Text(
@@ -327,7 +328,7 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
       ),
     );
 
-    if (confirmed == true && selectedPaths.isNotEmpty) {
+    if (confirmed == true && selectedPhotos.isNotEmpty) {
       setState(() => _isBusy = true);
       try {
         final berat =
@@ -338,7 +339,7 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
         final updated = await widget.controller.uploadPhotos(
           idTransaksi: _tx.idTransaksi,
           kategoriFoto: 'Bersih_Struk',
-          photoPaths: selectedPaths,
+          photos: selectedPhotos,
           nextStatus: 'Selesai Diambil',
           statusBayar: statusBayar,
           beratKg: berat,
@@ -1002,8 +1003,15 @@ class _PhotoTabGrid extends StatelessWidget {
 
   Widget _buildThumb(CucianPhoto photo) {
     if (photo.localPath != null && photo.localPath!.isNotEmpty) {
-      final f = File(photo.localPath!);
-      if (f.existsSync()) return Image.file(f, fit: BoxFit.cover);
+      return buildLocalPhotoImage(
+        photo.localPath!,
+        fit: BoxFit.cover,
+        fallback: Container(
+          color: const Color(0xFFF1F5F9),
+          child: const Icon(Icons.broken_image_outlined,
+              color: AppColors.textMuted),
+        ),
+      );
     }
 
     final url = Formatters.photoUrl(

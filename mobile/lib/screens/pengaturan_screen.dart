@@ -126,9 +126,16 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
                   runSpacing: 6,
                   children: [
                     ActionChip(
-                      label: const Text('IP Laptop Terdeteksi'),
+                      label: const Text('Localhost (Chrome)'),
                       onPressed: () {
-                        _urlCtrl.text = LocalStorageService.defaultServerUrl;
+                        _urlCtrl.text = LocalStorageService.webDefaultServerUrl;
+                      },
+                    ),
+                    ActionChip(
+                      label: const Text('IP Laptop (HP Android)'),
+                      onPressed: () {
+                        _urlCtrl.text =
+                            LocalStorageService.androidDefaultServerUrl;
                       },
                     ),
                     ActionChip(

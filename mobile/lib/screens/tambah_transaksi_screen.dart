@@ -1,9 +1,8 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../models/laundry_partner.dart';
+import '../models/picked_photo.dart';
 import '../state/app_controller.dart';
 import '../utils/formatters.dart';
 
@@ -31,7 +30,7 @@ class _TambahTransaksiScreenState extends State<TambahTransaksiScreen> {
 
   LaundryPartner? _selectedLaundry;
   String _statusBayar = 'Belum Lunas';
-  final List<String> _photoPaths = [];
+  final List<PickedPhoto> _photos = [];
   bool _isSaving = false;
 
   static const List<String> _quickNotes = [
@@ -68,10 +67,11 @@ class _TambahTransaksiScreenState extends State<TambahTransaksiScreen> {
           maxHeight: 1280,
           imageQuality: 70,
         );
-        if (files.isNotEmpty && mounted) {
-          setState(() {
-            _photoPaths.addAll(files.map((f) => f.path));
-          });
+        if (files.isNotEmpty) {
+          final loaded = await Future.wait(files.map(PickedPhoto.fromXFile));
+          if (mounted) {
+            setState(() => _photos.addAll(loaded));
+          }
         }
         return;
       }
@@ -82,8 +82,11 @@ class _TambahTransaksiScreenState extends State<TambahTransaksiScreen> {
         maxHeight: 1280,
         imageQuality: 70,
       );
-      if (file != null && mounted) {
-        setState(() => _photoPaths.add(file.path));
+      if (file != null) {
+        final loaded = await PickedPhoto.fromXFile(file);
+        if (mounted) {
+          setState(() => _photos.add(loaded));
+        }
       }
     } catch (e) {
       if (!mounted) return;
@@ -166,7 +169,7 @@ class _TambahTransaksiScreenState extends State<TambahTransaksiScreen> {
         beratKg: berat,
         totalBiaya: biaya,
         statusBayar: _statusBayar,
-        photoPaths: List<String>.from(_photoPaths),
+        photos: List<PickedPhoto>.from(_photos),
         forceOffline: forceOffline,
       );
 
@@ -363,7 +366,7 @@ class _TambahTransaksiScreenState extends State<TambahTransaksiScreen> {
             ),
             const SizedBox(height: 14),
             _SectionCard(
-              title: 'Foto Baju Kotor (${_photoPaths.length})',
+              title: 'Foto Baju Kotor (${_photos.length})',
               subtitle:
                   'Disimpan sebagai bukti kondisi awal sebelum dikirim ke laundry.',
               child: Column(
@@ -388,21 +391,21 @@ class _TambahTransaksiScreenState extends State<TambahTransaksiScreen> {
                       ),
                     ],
                   ),
-                  if (_photoPaths.isNotEmpty) ...[
+                  if (_photos.isNotEmpty) ...[
                     const SizedBox(height: 12),
                     SizedBox(
                       height: 104,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
-                        itemCount: _photoPaths.length,
+                        itemCount: _photos.length,
                         separatorBuilder: (_, _) => const SizedBox(width: 10),
                         itemBuilder: (_, idx) {
                           return Stack(
                             children: [
                               ClipRRect(
                                 borderRadius: BorderRadius.circular(12),
-                                child: Image.file(
-                                  File(_photoPaths[idx]),
+                                child: Image.memory(
+                                  _photos[idx].bytes,
                                   width: 104,
                                   height: 104,
                                   fit: BoxFit.cover,
@@ -413,7 +416,7 @@ class _TambahTransaksiScreenState extends State<TambahTransaksiScreen> {
                                 right: 4,
                                 child: InkWell(
                                   onTap: () => setState(
-                                    () => _photoPaths.removeAt(idx),
+                                    () => _photos.removeAt(idx),
                                   ),
                                   child: Container(
                                     padding: const EdgeInsets.all(4),

@@ -3,6 +3,7 @@ import 'package:flutter/painting.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/laundry_partner.dart';
+import '../models/picked_photo.dart';
 import '../models/transaksi_cucian.dart';
 import '../services/api_service.dart';
 import '../services/local_storage_service.dart';
@@ -151,11 +152,14 @@ class AppController extends ChangeNotifier {
     double? beratKg,
     int totalBiaya = 0,
     String statusBayar = 'Belum Lunas',
-    List<String> photoPaths = const [],
+    List<PickedPhoto> photos = const [],
     bool forceOffline = false,
   }) async {
     final clientUid = _uuid.v4();
-    final nowIso = DateTime.now().toIso8601String().substring(0, 19).replaceAll('T', ' ');
+    final nowIso = DateTime.now()
+        .toIso8601String()
+        .substring(0, 19)
+        .replaceAll('T', ' ');
 
     if (!forceOffline) {
       try {
@@ -170,7 +174,7 @@ class AppController extends ChangeNotifier {
           statusBayar: statusBayar,
           clientUid: clientUid,
           waktuKirim: nowIso,
-          photoPaths: photoPaths,
+          photos: photos,
         );
         _isOnline = true;
         await refreshAll();
@@ -184,7 +188,7 @@ class AppController extends ChangeNotifier {
       }
     }
 
-    final persistedPaths = await storage.persistDraftPhotos(clientUid, photoPaths);
+    final persistedPaths = await storage.persistDraftPhotos(clientUid, photos);
     final draft = TransaksiCucian(
       idTransaksi: -DateTime.now().millisecondsSinceEpoch,
       clientUid: clientUid,
@@ -211,8 +215,7 @@ class AppController extends ChangeNotifier {
 
     return SaveTransactionOutcome(
       savedOffline: true,
-      message:
-          'Server tidak terjangkau. Data & foto disimpan ke Antrean Offline HP.',
+      message: 'Server tidak terjangkau. Data & foto disimpan ke Antrean Offline.',
       transaction: draft,
     );
   }
@@ -229,6 +232,7 @@ class AppController extends ChangeNotifier {
         final uid = draft.clientUid;
         if (uid == null || uid.isEmpty) continue;
 
+        final uploadPhotos = await storage.loadDraftPhotosForUpload(draft);
         await api.createTransaction(
           namaPelanggan: draft.namaPelanggan,
           noHpPelanggan: draft.noHpPelanggan,
@@ -241,7 +245,7 @@ class AppController extends ChangeNotifier {
           status: draft.status,
           clientUid: uid,
           waktuKirim: draft.waktuKirim,
-          photoPaths: draft.localPhotoPaths,
+          photos: uploadPhotos,
         );
         await storage.deleteOfflineDraft(uid);
         syncedCount++;
@@ -313,7 +317,7 @@ class AppController extends ChangeNotifier {
   Future<TransaksiCucian> uploadPhotos({
     required int idTransaksi,
     required String kategoriFoto,
-    required List<String> photoPaths,
+    required List<PickedPhoto> photos,
     String? nextStatus,
     String? statusBayar,
     double? beratKg,
@@ -322,7 +326,7 @@ class AppController extends ChangeNotifier {
     final updated = await api.uploadPhotos(
       idTransaksi: idTransaksi,
       kategoriFoto: kategoriFoto,
-      photoPaths: photoPaths,
+      photos: photos,
       nextStatus: nextStatus,
       statusBayar: statusBayar,
       beratKg: beratKg,
