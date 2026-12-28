@@ -8,6 +8,7 @@ class TransaksiCard extends StatelessWidget {
   final TransaksiCucian transaksi;
   final String serverBaseUrl;
   final VoidCallback onTap;
+  final bool isSelected;
   final Widget? trailingAction;
 
   const TransaksiCard({
@@ -15,6 +16,7 @@ class TransaksiCard extends StatelessWidget {
     required this.transaksi,
     required this.serverBaseUrl,
     required this.onTap,
+    this.isSelected = false,
     this.trailingAction,
   });
 
@@ -27,23 +29,28 @@ class TransaksiCard extends StatelessWidget {
         ? const Color(0xFFC2410C)
         : Formatters.statusForeground(transaksi.status);
 
+    final borderColor = isSelected
+        ? AppColors.primary
+        : (transaksi.isOfflineDraft
+            ? const Color(0xFFFDBA74)
+            : AppColors.border);
+
     return Card(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: 10),
       elevation: 0,
-      color: Colors.white,
+      color: isSelected ? const Color(0xFFF0FDFA) : Colors.white,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         side: BorderSide(
-          color: transaksi.isOfflineDraft
-              ? const Color(0xFFFDBA74)
-              : AppColors.border,
+          color: borderColor,
+          width: isSelected ? 1.6 : 1,
         ),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(13),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -57,25 +64,25 @@ class TransaksiCard extends StatelessWidget {
                         Text(
                           transaksi.namaPelanggan,
                           style: const TextStyle(
-                            fontSize: 16,
+                            fontSize: 15.5,
                             fontWeight: FontWeight.w700,
                             color: AppColors.textDark,
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 3),
                         Row(
                           children: [
                             const Icon(
                               Icons.local_laundry_service_outlined,
-                              size: 15,
+                              size: 14,
                               color: AppColors.primary,
                             ),
-                            const SizedBox(width: 5),
+                            const SizedBox(width: 4),
                             Flexible(
                               child: Text(
                                 transaksi.namaLaundry,
                                 style: const TextStyle(
-                                  fontSize: 13,
+                                  fontSize: 12.5,
                                   fontWeight: FontWeight.w600,
                                   color: AppColors.primary,
                                 ),
@@ -90,7 +97,7 @@ class TransaksiCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Container(
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                     decoration: BoxDecoration(
                       color: statusBg,
                       borderRadius: BorderRadius.circular(999),
@@ -102,7 +109,7 @@ class TransaksiCard extends StatelessWidget {
                           transaksi.isOfflineDraft
                               ? Icons.cloud_off_outlined
                               : Formatters.statusIcon(transaksi.status),
-                          size: 14,
+                          size: 13,
                           color: statusFg,
                         ),
                         const SizedBox(width: 4),
@@ -111,7 +118,7 @@ class TransaksiCard extends StatelessWidget {
                               ? 'Antrean Offline'
                               : transaksi.status,
                           style: TextStyle(
-                            fontSize: 11.5,
+                            fontSize: 11,
                             fontWeight: FontWeight.w700,
                             color: statusFg,
                           ),
@@ -123,36 +130,40 @@ class TransaksiCard extends StatelessWidget {
               ),
               if (transaksi.catatanPakaian != null &&
                   transaksi.catatanPakaian!.isNotEmpty) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 Text(
                   transaksi.catatanPakaian!,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 13,
+                    fontSize: 12.5,
                     color: AppColors.textMuted,
                   ),
                 ),
               ],
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Wrap(
-                spacing: 8,
+                spacing: 6,
                 runSpacing: 6,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   _MiniChip(
                     icon: Icons.schedule,
-                    label: Formatters.dateTimeShort(transaksi.waktuKirim),
+                    label: Formatters.dateTimeShort(
+                      transaksi.isSelesai && transaksi.waktuAmbil != null
+                          ? transaksi.waktuAmbil
+                          : transaksi.waktuKirim,
+                    ),
                   ),
                   _MiniChip(
                     icon: Icons.photo_camera_back_outlined,
-                    label: 'Kotor: ${transaksi.jumlahFotoKotor}',
+                    label: 'Kotor ${transaksi.jumlahFotoKotor}',
                     color: const Color(0xFFB45309),
                     bg: const Color(0xFFFEF3C7),
                   ),
                   _MiniChip(
                     icon: Icons.checkroom_outlined,
-                    label: 'Bersih/Struk: ${transaksi.jumlahFotoBersih}',
+                    label: 'Bersih ${transaksi.jumlahFotoBersih}',
                     color: const Color(0xFF15803D),
                     bg: const Color(0xFFDCFCE7),
                   ),
@@ -160,7 +171,7 @@ class TransaksiCard extends StatelessWidget {
                     _MiniChip(
                       icon: Icons.payments_outlined,
                       label:
-                          '${Formatters.rupiah(transaksi.totalBiaya)} (${transaksi.statusBayar})',
+                          '${Formatters.rupiah(transaksi.totalBiaya)} • ${transaksi.statusBayar}',
                       color: transaksi.isLunas
                           ? const Color(0xFF0F766E)
                           : const Color(0xFFBE123C),
@@ -171,7 +182,7 @@ class TransaksiCard extends StatelessWidget {
                 ],
               ),
               if (_hasThumbnailPreview) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 _buildThumbnailStrip(),
               ],
               if (trailingAction != null) ...[
@@ -193,18 +204,18 @@ class TransaksiCard extends StatelessWidget {
   Widget _buildThumbnailStrip() {
     if (transaksi.isOfflineDraft && transaksi.localPhotoPaths.isNotEmpty) {
       return SizedBox(
-        height: 52,
+        height: 46,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           itemCount: transaksi.localPhotoPaths.take(4).length,
-          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          separatorBuilder: (_, _) => const SizedBox(width: 6),
           itemBuilder: (_, idx) {
             return ClipRRect(
               borderRadius: BorderRadius.circular(8),
               child: buildLocalPhotoImage(
                 transaksi.localPhotoPaths[idx],
-                width: 52,
-                height: 52,
+                width: 46,
+                height: 46,
                 fit: BoxFit.cover,
                 fallback: _placeholderThumb(),
               ),
@@ -220,11 +231,11 @@ class TransaksiCard extends StatelessWidget {
     ];
 
     return SizedBox(
-      height: 52,
+      height: 46,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: previewPhotos.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        separatorBuilder: (_, _) => const SizedBox(width: 6),
         itemBuilder: (_, idx) {
           final photo = previewPhotos[idx];
           final url = Formatters.photoUrl(
@@ -238,8 +249,8 @@ class TransaksiCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(8),
                 child: Image.network(
                   url,
-                  width: 52,
-                  height: 52,
+                  width: 46,
+                  height: 46,
                   fit: BoxFit.cover,
                   errorBuilder: (_, _, _) => _placeholderThumb(),
                 ),
@@ -260,7 +271,7 @@ class TransaksiCard extends StatelessWidget {
                     photo.isKotor ? 'K' : 'B',
                     style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 9,
+                      fontSize: 8.5,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -275,12 +286,12 @@ class TransaksiCard extends StatelessWidget {
 
   Widget _placeholderThumb() {
     return Container(
-      width: 52,
-      height: 52,
+      width: 46,
+      height: 46,
       color: const Color(0xFFF1F5F9),
       child: const Icon(
         Icons.image_not_supported_outlined,
-        size: 20,
+        size: 18,
         color: AppColors.textMuted,
       ),
     );
@@ -303,20 +314,20 @@ class _MiniChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3.5),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(7),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: color),
+          Icon(icon, size: 12, color: color),
           const SizedBox(width: 4),
           Text(
             label,
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: 11,
               fontWeight: FontWeight.w600,
               color: color,
             ),

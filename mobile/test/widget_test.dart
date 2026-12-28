@@ -202,11 +202,87 @@ void main() {
 
     expect(find.text('Kurir Laundry'), findsOneWidget);
     expect(find.text('XAMPP Online'), findsOneWidget);
-
-    await tester.drag(find.byType(ListView).first, const Offset(0, -350));
-    await tester.pumpAndSettle();
-
+    expect(find.text('Tugas Aktif'), findsOneWidget);
+    expect(find.text('Arsip Lampau'), findsOneWidget);
     expect(find.text('Budi Santoso'), findsOneWidget);
     expect(find.text('Pink Laundry'), findsOneWidget);
+  });
+
+  testWidgets('Wide Chrome layout renders split-pane and side-by-side photos',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final mockClient = MockClient((request) async {
+      final action = request.url.queryParameters['action'];
+      if (action == 'laundry_list') {
+        return http.Response(
+          jsonEncode({
+            'status': 'ok',
+            'data': [
+              {'id_laundry': 1, 'nama_laundry': 'Indomaret'},
+            ],
+          }),
+          200,
+        );
+      }
+      if (action == 'transaksi_list' || action == 'transaksi_detail') {
+        final tx = {
+          'id_transaksi': 10,
+          'nama_pelanggan': 'Siti Aminah',
+          'id_laundry': 1,
+          'nama_laundry': 'Indomaret',
+          'catatan_pakaian': '2 sprei',
+          'total_biaya': 20000,
+          'status_bayar': 'Belum Lunas',
+          'status': 'Siap Diambil',
+          'waktu_kirim': '2026-12-28 09:00:00',
+          'foto_kotor': const [],
+          'foto_bersih': const [],
+        };
+        return http.Response(
+          jsonEncode({
+            'status': 'ok',
+            'data': action == 'transaksi_detail' ? tx : [tx],
+          }),
+          200,
+        );
+      }
+      if (action == 'dashboard') {
+        return http.Response(
+          jsonEncode({
+            'status': 'ok',
+            'summary': {
+              'total_transaksi': 1,
+              'dikirim': 0,
+              'siap_diambil': 1,
+              'selesai': 0,
+              'aktif_belum_lunas': 1,
+            },
+            'recent_active': const [],
+          }),
+          200,
+        );
+      }
+      return http.Response(jsonEncode({'status': 'ok'}), 200);
+    });
+
+    final controller = AppController(
+      storage: _FakeStorage(),
+      apiService: ApiService(
+        baseUrl: 'http://127.0.0.1/kurir-laundry-api',
+        client: mockClient,
+      ),
+    );
+
+    await tester.pumpWidget(KurirLaundryApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.text('Komparasi Foto (Before / After)'), findsOneWidget);
+    expect(find.text('Sebelum (Kotor) (0)'), findsOneWidget);
+    expect(find.text('Sesudah (Bersih) (0)'), findsOneWidget);
   });
 }

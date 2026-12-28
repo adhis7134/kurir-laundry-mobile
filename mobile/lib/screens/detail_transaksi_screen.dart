@@ -9,7 +9,7 @@ import '../utils/formatters.dart';
 import '../widgets/photo_viewer_screen.dart';
 import '../widgets/platform_image.dart';
 
-class DetailTransaksiScreen extends StatefulWidget {
+class DetailTransaksiScreen extends StatelessWidget {
   final AppController controller;
   final TransaksiCucian initialTransaksi;
 
@@ -20,10 +20,50 @@ class DetailTransaksiScreen extends StatefulWidget {
   });
 
   @override
-  State<DetailTransaksiScreen> createState() => _DetailTransaksiScreenState();
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.surfaceBg,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        title: Text(
+          initialTransaksi.isOfflineDraft
+              ? 'Antrean Offline'
+              : 'Order #${initialTransaksi.idTransaksi}',
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: DetailTransaksiPane(
+            controller: controller,
+            transaksi: initialTransaksi,
+            onDeleted: () => Navigator.pop(context, true),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
+class DetailTransaksiPane extends StatefulWidget {
+  final AppController controller;
+  final TransaksiCucian transaksi;
+  final VoidCallback? onDeleted;
+
+  const DetailTransaksiPane({
+    super.key,
+    required this.controller,
+    required this.transaksi,
+    this.onDeleted,
+  });
+
+  @override
+  State<DetailTransaksiPane> createState() => _DetailTransaksiPaneState();
+}
+
+class _DetailTransaksiPaneState extends State<DetailTransaksiPane> {
   final ImagePicker _picker = ImagePicker();
   late TransaksiCucian _tx;
   bool _isBusy = false;
@@ -31,19 +71,40 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
   @override
   void initState() {
     super.initState();
-    _tx = widget.initialTransaksi;
+    _tx = widget.transaksi;
     if (!_tx.isOfflineDraft && _tx.idTransaksi > 0) {
       _reloadFromServer();
     }
   }
 
+  @override
+  void didUpdateWidget(covariant DetailTransaksiPane oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.transaksi.idTransaksi != oldWidget.transaksi.idTransaksi ||
+        widget.transaksi.clientUid != oldWidget.transaksi.clientUid ||
+        widget.transaksi.status != oldWidget.transaksi.status ||
+        widget.transaksi.jumlahFotoKotor !=
+            oldWidget.transaksi.jumlahFotoKotor ||
+        widget.transaksi.jumlahFotoBersih !=
+            oldWidget.transaksi.jumlahFotoBersih) {
+      _tx = widget.transaksi;
+      if (!_tx.isOfflineDraft &&
+          _tx.idTransaksi > 0 &&
+          widget.transaksi.idTransaksi != oldWidget.transaksi.idTransaksi) {
+        _reloadFromServer();
+      }
+    }
+  }
+
   Future<void> _reloadFromServer() async {
+    final targetId = _tx.idTransaksi;
     try {
-      final fresh =
-          await widget.controller.fetchTransactionDetail(_tx.idTransaksi);
-      if (mounted) setState(() => _tx = fresh);
+      final fresh = await widget.controller.fetchTransactionDetail(targetId);
+      if (mounted && _tx.idTransaksi == targetId) {
+        setState(() => _tx = fresh);
+      }
     } catch (_) {
-      // Tetap tampilkan data cache yang ada jika offline.
+      // Tetap tampilkan cache yang sudah ada saat offline.
     }
   }
 
@@ -403,7 +464,8 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
                 TextField(
                   controller: catatanCtrl,
                   maxLines: 2,
-                  decoration: const InputDecoration(labelText: 'Catatan Pakaian'),
+                  decoration:
+                      const InputDecoration(labelText: 'Catatan Pakaian'),
                 ),
                 const SizedBox(height: 8),
                 TextField(
@@ -416,7 +478,8 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
                 TextField(
                   controller: biayaCtrl,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Total Biaya (Rp)'),
+                  decoration:
+                      const InputDecoration(labelText: 'Total Biaya (Rp)'),
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
@@ -511,7 +574,7 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
       } else {
         await widget.controller.deleteTransaction(_tx.idTransaksi);
       }
-      if (mounted) Navigator.pop(context, true);
+      widget.onDeleted?.call();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -585,62 +648,46 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
     final dirtyPhotos = _dirtyPhotosForDisplay;
     final cleanPhotos = _tx.fotoBersih;
 
-    return Scaffold(
-      backgroundColor: AppColors.surfaceBg,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          _tx.isOfflineDraft
-              ? 'Antrean Offline'
-              : 'Order #${_tx.idTransaksi}',
-          style: const TextStyle(fontWeight: FontWeight.w800),
+    return Stack(
+      children: [
+        Column(
+          children: [
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh:
+                    _tx.isOfflineDraft ? () async {} : _reloadFromServer,
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    _buildHeaderCard(),
+                    const SizedBox(height: 12),
+                    _buildSideBySidePhotoComparison(dirtyPhotos, cleanPhotos),
+                    const SizedBox(height: 12),
+                    _buildInfoCard(),
+                    const SizedBox(height: 16),
+                  ],
+                ),
+              ),
+            ),
+            if (!_tx.isOfflineDraft) _buildActionBar(),
+          ],
         ),
-        actions: [
-          if (!_tx.isOfflineDraft)
-            IconButton(
-              tooltip: 'Edit Info & Biaya',
-              onPressed: _isBusy ? null : _openEditInfoDialog,
-              icon: const Icon(Icons.edit_outlined),
-            ),
-          IconButton(
-            tooltip: 'Hapus Transaksi',
-            onPressed: _isBusy ? null : _confirmDeleteTransaction,
-            icon: const Icon(Icons.delete_outline, color: Colors.red),
+        if (_isBusy)
+          Container(
+            color: Colors.black26,
+            child: const Center(child: CircularProgressIndicator()),
           ),
-        ],
-      ),
-      body: Stack(
-        children: [
-          RefreshIndicator(
-            onRefresh:
-                _tx.isOfflineDraft ? () async {} : _reloadFromServer,
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                _buildHeaderCard(),
-                const SizedBox(height: 12),
-                _buildInfoCard(),
-                const SizedBox(height: 12),
-                _buildPhotoComparisonCard(dirtyPhotos, cleanPhotos),
-                const SizedBox(height: 88),
-              ],
-            ),
-          ),
-          if (_isBusy)
-            Container(
-              color: Colors.black26,
-              child: const Center(child: CircularProgressIndicator()),
-            ),
-        ],
-      ),
-      bottomNavigationBar: _tx.isOfflineDraft ? null : _buildBottomActions(),
+      ],
     );
   }
 
   Widget _buildHeaderCard() {
-    final statusFg = Formatters.statusForeground(_tx.status);
-    final statusBg = Formatters.statusBackground(_tx.status);
+    final statusFg = _tx.isOfflineDraft
+        ? const Color(0xFFC2410C)
+        : Formatters.statusForeground(_tx.status);
+    final statusBg = _tx.isOfflineDraft
+        ? const Color(0xFFFFEDD5)
+        : Formatters.statusBackground(_tx.status);
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -653,21 +700,44 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Text(
-                  _tx.namaPelanggan,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textDark,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _tx.namaPelanggan,
+                      style: const TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        const Icon(Icons.local_laundry_service_outlined,
+                            size: 15, color: AppColors.primary),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            _tx.namaLaundry,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
                   color: statusBg,
                   borderRadius: BorderRadius.circular(999),
@@ -675,30 +745,30 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
                 child: Text(
                   _tx.isOfflineDraft ? 'Antrean Offline' : _tx.status,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w700,
                     color: statusFg,
                   ),
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              const Icon(Icons.local_laundry_service_outlined,
-                  size: 16, color: AppColors.primary),
-              const SizedBox(width: 6),
-              Text(
-                _tx.namaLaundry,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.primary,
+              if (!_tx.isOfflineDraft)
+                IconButton(
+                  tooltip: 'Edit Info & Biaya',
+                  onPressed: _isBusy ? null : _openEditInfoDialog,
+                  icon: const Icon(Icons.edit_outlined, size: 20),
+                ),
+              IconButton(
+                tooltip: 'Hapus Transaksi',
+                onPressed: _isBusy ? null : _confirmDeleteTransaction,
+                icon: const Icon(
+                  Icons.delete_outline,
+                  color: Colors.red,
+                  size: 20,
                 ),
               ),
             ],
           ),
-          const Divider(height: 22),
+          const Divider(height: 20),
           Row(
             children: [
               Expanded(
@@ -726,21 +796,98 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
               runSpacing: 8,
               children: [
                 if (_tx.status != 'Dikirim ke Laundry')
-                  OutlinedButton(
+                  OutlinedButton.icon(
                     onPressed: _isBusy
                         ? null
                         : () => _changeStatus('Dikirim ke Laundry'),
-                    child: const Text('Set Dikirim'),
+                    icon: const Icon(Icons.local_shipping_outlined, size: 16),
+                    label: const Text('Set Dikirim'),
                   ),
                 if (_tx.status != 'Siap Diambil')
-                  OutlinedButton(
+                  OutlinedButton.icon(
                     onPressed:
                         _isBusy ? null : () => _changeStatus('Siap Diambil'),
-                    child: const Text('Set Siap Diambil'),
+                    icon: const Icon(Icons.inventory_2_outlined, size: 16),
+                    label: const Text('Set Siap Diambil'),
                   ),
               ],
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSideBySidePhotoComparison(
+    List<CucianPhoto> dirtyPhotos,
+    List<CucianPhoto> cleanPhotos,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.compare_outlined, size: 18, color: AppColors.primary),
+              SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Komparasi Foto (Before / After)',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          const Text(
+            'Tap foto mana saja untuk zoom dan cek kecocokan pakaian.',
+            style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _PhotoColumnBox(
+                  title: 'Sebelum (Kotor)',
+                  count: dirtyPhotos.length,
+                  accentFg: const Color(0xFFB45309),
+                  accentBg: const Color(0xFFFFFBEB),
+                  accentBorder: const Color(0xFFFDE68A),
+                  emptyText: 'Belum ada foto kotor',
+                  photos: dirtyPhotos,
+                  viewerTitle: 'Foto Baju Kotor',
+                  serverBaseUrl: widget.controller.serverUrl,
+                  allowMutate: !_tx.isOfflineDraft,
+                  onAddPressed: () => _quickAddPhoto('Kotor'),
+                  onDeletePhoto: _confirmDeletePhoto,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _PhotoColumnBox(
+                  title: 'Sesudah (Bersih)',
+                  count: cleanPhotos.length,
+                  accentFg: const Color(0xFF15803D),
+                  accentBg: const Color(0xFFF0FDF4),
+                  accentBorder: const Color(0xFFBBF7D0),
+                  emptyText: 'Upload saat ambil cucian',
+                  photos: cleanPhotos,
+                  viewerTitle: 'Foto Bersih & Struk',
+                  serverBaseUrl: widget.controller.serverUrl,
+                  allowMutate: !_tx.isOfflineDraft,
+                  onAddPressed: () => _quickAddPhoto('Bersih_Struk'),
+                  onDeletePhoto: _confirmDeletePhoto,
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -762,150 +909,72 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
             style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 10),
-          _InfoRow(
-            label: 'Catatan Pakaian',
-            value: _tx.catatanPakaian ?? '-',
-          ),
-          _InfoRow(
-            label: 'No. HP Pelanggan',
-            value: _tx.noHpPelanggan ?? '-',
-          ),
-          _InfoRow(
-            label: 'Alamat Jemput',
-            value: _tx.alamatJemput ?? '-',
-          ),
+          _InfoRow(label: 'Catatan Pakaian', value: _tx.catatanPakaian ?? '-'),
+          _InfoRow(label: 'No. HP Pelanggan', value: _tx.noHpPelanggan ?? '-'),
+          _InfoRow(label: 'Alamat Jemput', value: _tx.alamatJemput ?? '-'),
           _InfoRow(
             label: 'Berat',
             value: _tx.beratKg != null ? '${_tx.beratKg} kg' : '-',
           ),
           _InfoRow(
-            label: 'Biaya & Pembayaran',
-            value:
-                '${Formatters.rupiah(_tx.totalBiaya)} • ${_tx.statusBayar}',
+            label: 'Biaya & Bayar',
+            value: '${Formatters.rupiah(_tx.totalBiaya)} • ${_tx.statusBayar}',
           ),
         ],
       ),
     );
   }
 
-  Widget _buildPhotoComparisonCard(
-    List<CucianPhoto> dirtyPhotos,
-    List<CucianPhoto> cleanPhotos,
-  ) {
-    return DefaultTabController(
-      length: 2,
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 6),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Komparasi Foto Kotor vs. Bersih/Struk',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                  ),
-                  SizedBox(height: 2),
-                  Text(
-                    'Tap foto untuk zoom dan periksa kecocokan pakaian.',
-                    style:
-                        TextStyle(fontSize: 12, color: AppColors.textMuted),
-                  ),
-                ],
-              ),
-            ),
-            TabBar(
-              labelColor: AppColors.primary,
-              unselectedLabelColor: AppColors.textMuted,
-              indicatorColor: AppColors.primary,
-              tabs: [
-                Tab(text: 'Baju Kotor (${dirtyPhotos.length})'),
-                Tab(text: 'Bersih & Struk (${cleanPhotos.length})'),
-              ],
-            ),
-            SizedBox(
-              height: 270,
-              child: TabBarView(
-                children: [
-                  _PhotoTabGrid(
-                    photos: dirtyPhotos,
-                    emptyText: 'Belum ada foto baju kotor.',
-                    kategoriLabel: 'Foto Baju Kotor',
-                    serverBaseUrl: widget.controller.serverUrl,
-                    allowMutate: !_tx.isOfflineDraft,
-                    onAddPressed: () => _quickAddPhoto('Kotor'),
-                    onDeletePhoto: _confirmDeletePhoto,
-                  ),
-                  _PhotoTabGrid(
-                    photos: cleanPhotos,
-                    emptyText:
-                        'Belum ada foto baju bersih / struk.\nUpload saat mengambil cucian dari laundry.',
-                    kategoriLabel: 'Foto Bersih & Struk',
-                    serverBaseUrl: widget.controller.serverUrl,
-                    allowMutate: !_tx.isOfflineDraft,
-                    onAddPressed: () => _quickAddPhoto('Bersih_Struk'),
-                    onDeletePhoto: _confirmDeletePhoto,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBottomActions() {
+  Widget _buildActionBar() {
     return SafeArea(
+      top: false,
       child: Container(
+        width: double.infinity,
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
         decoration: const BoxDecoration(
           color: Colors.white,
           border: Border(top: BorderSide(color: AppColors.border)),
         ),
-        child: Row(
-          children: [
-            Expanded(
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-                onPressed: _isBusy ? null : _openPickupCompleteSheet,
-                icon: const Icon(Icons.add_a_photo_outlined),
-                label: Text(
-                  _tx.isSelesai
-                      ? 'Tambah Foto Bersih / Struk'
-                      : 'Ambil: Upload Foto Bersih & Selesai',
-                ),
-              ),
-            ),
-          ],
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+          ),
+          onPressed: _isBusy ? null : _openPickupCompleteSheet,
+          icon: const Icon(Icons.add_a_photo_outlined),
+          label: Text(
+            _tx.isSelesai
+                ? 'Tambah Foto Bersih / Struk'
+                : 'Ambil: Upload Foto Bersih & Selesai',
+          ),
         ),
       ),
     );
   }
 }
 
-class _PhotoTabGrid extends StatelessWidget {
-  final List<CucianPhoto> photos;
+class _PhotoColumnBox extends StatelessWidget {
+  final String title;
+  final int count;
+  final Color accentFg;
+  final Color accentBg;
+  final Color accentBorder;
   final String emptyText;
-  final String kategoriLabel;
+  final List<CucianPhoto> photos;
+  final String viewerTitle;
   final String serverBaseUrl;
   final bool allowMutate;
   final VoidCallback onAddPressed;
   final void Function(CucianPhoto photo) onDeletePhoto;
 
-  const _PhotoTabGrid({
-    required this.photos,
+  const _PhotoColumnBox({
+    required this.title,
+    required this.count,
+    required this.accentFg,
+    required this.accentBg,
+    required this.accentBorder,
     required this.emptyText,
-    required this.kategoriLabel,
+    required this.photos,
+    required this.viewerTitle,
     required this.serverBaseUrl,
     required this.allowMutate,
     required this.onAddPressed,
@@ -914,88 +983,116 @@ class _PhotoTabGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(14),
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: accentBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: accentBorder),
+      ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (allowMutate)
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: onAddPressed,
-                icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
-                label: Text('Tambah $kategoriLabel'),
-              ),
-            ),
-          Expanded(
-            child: photos.isEmpty
-                ? Center(
-                    child: Text(
-                      emptyText,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                  )
-                : GridView.builder(
-                    itemCount: photos.length,
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 3,
-                      crossAxisSpacing: 8,
-                      mainAxisSpacing: 8,
-                    ),
-                    itemBuilder: (context, index) {
-                      final photo = photos[index];
-                      return GestureDetector(
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => PhotoViewerScreen(
-                                photos: photos,
-                                initialIndex: index,
-                                serverBaseUrl: serverBaseUrl,
-                                title: kategoriLabel,
-                              ),
-                            ),
-                          );
-                        },
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: _buildThumb(photo),
-                            ),
-                            if (allowMutate && photo.idFoto > 0)
-                              Positioned(
-                                top: 4,
-                                right: 4,
-                                child: InkWell(
-                                  onTap: () => onDeletePhoto(photo),
-                                  child: Container(
-                                    padding: const EdgeInsets.all(4),
-                                    decoration: const BoxDecoration(
-                                      color: Colors.black54,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: const Icon(
-                                      Icons.delete_outline,
-                                      size: 14,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      );
-                    },
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '$title ($count)',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: accentFg,
                   ),
+                ),
+              ),
+              if (allowMutate)
+                IconButton(
+                  tooltip: 'Tambah $viewerTitle',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  onPressed: onAddPressed,
+                  icon: Icon(Icons.add_circle_outline, size: 19, color: accentFg),
+                ),
+            ],
           ),
+          const SizedBox(height: 8),
+          if (photos.isEmpty)
+            Container(
+              height: 112,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.75),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                emptyText,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: AppColors.textMuted,
+                ),
+              ),
+            )
+          else
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: photos.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                crossAxisSpacing: 6,
+                mainAxisSpacing: 6,
+              ),
+              itemBuilder: (context, index) {
+                final photo = photos[index];
+                return GestureDetector(
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => PhotoViewerScreen(
+                          photos: photos,
+                          initialIndex: index,
+                          serverBaseUrl: serverBaseUrl,
+                          title: viewerTitle,
+                        ),
+                      ),
+                    );
+                  },
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: _buildThumb(photo),
+                      ),
+                      if (allowMutate && photo.idFoto > 0)
+                        Positioned(
+                          top: 3,
+                          right: 3,
+                          child: InkWell(
+                            onTap: () => onDeletePhoto(photo),
+                            child: Container(
+                              padding: const EdgeInsets.all(3),
+                              decoration: const BoxDecoration(
+                                color: Colors.black54,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.close,
+                                size: 12,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
         ],
       ),
     );
@@ -1008,8 +1105,10 @@ class _PhotoTabGrid extends StatelessWidget {
         fit: BoxFit.cover,
         fallback: Container(
           color: const Color(0xFFF1F5F9),
-          child: const Icon(Icons.broken_image_outlined,
-              color: AppColors.textMuted),
+          child: const Icon(
+            Icons.broken_image_outlined,
+            color: AppColors.textMuted,
+          ),
         ),
       );
     }
@@ -1025,7 +1124,10 @@ class _PhotoTabGrid extends StatelessWidget {
       fit: BoxFit.cover,
       errorBuilder: (_, _, _) => Container(
         color: const Color(0xFFF1F5F9),
-        child: const Icon(Icons.broken_image_outlined, color: AppColors.textMuted),
+        child: const Icon(
+          Icons.broken_image_outlined,
+          color: AppColors.textMuted,
+        ),
       ),
     );
   }
@@ -1093,7 +1195,7 @@ class _InfoRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 125,
+            width: 122,
             child: Text(
               label,
               style: const TextStyle(

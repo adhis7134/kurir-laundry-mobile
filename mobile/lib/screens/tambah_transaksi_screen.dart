@@ -205,11 +205,14 @@ class _TambahTransaksiScreenState extends State<TambahTransaksiScreen> {
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
       ),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Form(
+            key: _formKey,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
             _SectionCard(
               title: 'Data Pelanggan & Tujuan',
               child: Column(
@@ -471,6 +474,8 @@ class _TambahTransaksiScreenState extends State<TambahTransaksiScreen> {
             ),
             const SizedBox(height: 24),
           ],
+        ),
+      ),
         ),
       ),
     );

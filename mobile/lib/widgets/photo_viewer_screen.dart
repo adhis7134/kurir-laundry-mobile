@@ -39,6 +39,15 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
     super.dispose();
   }
 
+  void _goTo(int index) {
+    if (index < 0 || index >= widget.photos.length) return;
+    _pageController.animateToPage(
+      index,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final current = widget.photos[_currentIndex];
@@ -58,26 +67,61 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
             Text(
               current.waktuFoto.isNotEmpty
                   ? 'Diambil: ${Formatters.dateTimeShort(current.waktuFoto)}'
-                  : 'Pinch untuk zoom',
+                  : 'Zoom dengan cubit atau scroll',
               style: const TextStyle(fontSize: 12, color: Colors.white70),
             ),
           ],
         ),
       ),
-      body: PageView.builder(
-        controller: _pageController,
-        itemCount: widget.photos.length,
-        onPageChanged: (index) => setState(() => _currentIndex = index),
-        itemBuilder: (context, index) {
-          final photo = widget.photos[index];
-          return InteractiveViewer(
-            minScale: 1.0,
-            maxScale: 4.5,
-            child: Center(
-              child: _buildImage(photo),
+      body: Stack(
+        children: [
+          PageView.builder(
+            controller: _pageController,
+            itemCount: widget.photos.length,
+            onPageChanged: (index) => setState(() => _currentIndex = index),
+            itemBuilder: (context, index) {
+              final photo = widget.photos[index];
+              return InteractiveViewer(
+                minScale: 1.0,
+                maxScale: 4.5,
+                child: Center(child: _buildImage(photo)),
+              );
+            },
+          ),
+          if (widget.photos.length > 1 && _currentIndex > 0)
+            Positioned(
+              left: 12,
+              top: 0,
+              bottom: 0,
+              child: Center(
+                child: IconButton.filled(
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.black54,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () => _goTo(_currentIndex - 1),
+                  icon: const Icon(Icons.chevron_left),
+                ),
+              ),
             ),
-          );
-        },
+          if (widget.photos.length > 1 &&
+              _currentIndex < widget.photos.length - 1)
+            Positioned(
+              right: 12,
+              top: 0,
+              bottom: 0,
+              child: Center(
+                child: IconButton.filled(
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.black54,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () => _goTo(_currentIndex + 1),
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

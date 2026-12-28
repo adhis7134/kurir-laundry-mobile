@@ -6,8 +6,13 @@ import '../utils/formatters.dart';
 
 class PengaturanScreen extends StatefulWidget {
   final AppController controller;
+  final bool embedded;
 
-  const PengaturanScreen({super.key, required this.controller});
+  const PengaturanScreen({
+    super.key,
+    required this.controller,
+    this.embedded = false,
+  });
 
   @override
   State<PengaturanScreen> createState() => _PengaturanScreenState();
@@ -91,11 +96,10 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final c = widget.controller;
-
     return Scaffold(
       backgroundColor: AppColors.surfaceBg,
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.embedded,
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         title: const Text(
@@ -103,133 +107,148 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          _card(
-            title: 'Koneksi Server XAMPP',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: _urlCtrl,
-                  keyboardType: TextInputType.url,
-                  decoration: const InputDecoration(
-                    labelText: 'Alamat API XAMPP',
-                    hintText: 'http://192.168.1.10/kurir-laundry-api',
-                    prefixIcon: Icon(Icons.dns_outlined),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    ActionChip(
-                      label: const Text('Localhost (Chrome)'),
-                      onPressed: () {
-                        _urlCtrl.text = LocalStorageService.webDefaultServerUrl;
-                      },
-                    ),
-                    ActionChip(
-                      label: const Text('IP Laptop (HP Android)'),
-                      onPressed: () {
-                        _urlCtrl.text =
-                            LocalStorageService.androidDefaultServerUrl;
-                      },
-                    ),
-                    ActionChip(
-                      label: const Text('Emulator Android'),
-                      onPressed: () {
-                        _urlCtrl.text = 'http://10.0.2.2/kurir-laundry-api';
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: _testing ? null : _testAndSave,
-                    icon: _testing
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
+      body: ListenableBuilder(
+        listenable: widget.controller,
+        builder: (context, _) {
+          final c = widget.controller;
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  _card(
+                    title: 'Koneksi Server XAMPP',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        TextField(
+                          controller: _urlCtrl,
+                          keyboardType: TextInputType.url,
+                          decoration: const InputDecoration(
+                            labelText: 'Alamat API XAMPP',
+                            hintText: 'http://192.168.1.10/kurir-laundry-api',
+                            prefixIcon: Icon(Icons.dns_outlined),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            ActionChip(
+                              label: const Text('Localhost (Chrome)'),
+                              onPressed: () {
+                                _urlCtrl.text =
+                                    LocalStorageService.webDefaultServerUrl;
+                              },
                             ),
-                          )
-                        : const Icon(Icons.wifi_find_outlined),
-                    label: Text(
-                        _testing ? 'Menguji Koneksi...' : 'Simpan & Tes Koneksi'),
+                            ActionChip(
+                              label: const Text('IP Laptop (HP Android)'),
+                              onPressed: () {
+                                _urlCtrl.text =
+                                    LocalStorageService.androidDefaultServerUrl;
+                              },
+                            ),
+                            ActionChip(
+                              label: const Text('Emulator Android'),
+                              onPressed: () {
+                                _urlCtrl.text =
+                                    'http://10.0.2.2/kurir-laundry-api';
+                              },
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: _testing ? null : _testAndSave,
+                            icon: _testing
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(Icons.wifi_find_outlined),
+                            label: Text(_testing
+                                ? 'Menguji Koneksi...'
+                                : 'Simpan & Tes Koneksi'),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Status: ${c.isOnline ? "Terhubung ke MySQL XAMPP" : "Mode Offline"}\n'
+                          'Sinkron terakhir: ${Formatters.dateTimeShort(c.lastSyncAt)}',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'Status: ${c.isOnline ? "Terhubung ke MySQL XAMPP" : "Mode Offline"}\n'
-                  'Sinkron terakhir: ${Formatters.dateTimeShort(c.lastSyncAt)}',
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: AppColors.textMuted,
+                  const SizedBox(height: 14),
+                  _card(
+                    title: 'Antrean Offline & Penyimpanan',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Antrean offline tertunda: ${c.offlineDrafts.length} transaksi\n'
+                          'Estimasi ukuran cache lokal: ${_formatBytes(c.cacheBytes)}',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textDark,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FilledButton.tonalIcon(
+                                onPressed: c.isSyncing ? null : _syncDrafts,
+                                icon: const Icon(Icons.cloud_upload_outlined),
+                                label: const Text('Sinkron Antrean'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: _clearCache,
+                                icon:
+                                    const Icon(Icons.cleaning_services_outlined),
+                                label: const Text('Bersihkan Cache'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          _card(
-            title: 'Antrean Offline & Penyimpanan HP',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Antrean offline tertunda: ${c.offlineDrafts.length} transaksi\n'
-                  'Estimasi ukuran cache lokal: ${_formatBytes(c.cacheBytes)}',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: AppColors.textDark,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.tonalIcon(
-                        onPressed: c.isSyncing ? null : _syncDrafts,
-                        icon: const Icon(Icons.cloud_upload_outlined),
-                        label: const Text('Sinkron Antrean'),
+                  const SizedBox(height: 14),
+                  _card(
+                    title: 'Panduan Koneksi HP ke Laptop',
+                    child: const Text(
+                      '1. Pastikan Apache & MySQL di XAMPP Control Panel sedang Running.\n'
+                      '2. Untuk Chrome di laptop, gunakan chip "Localhost (Chrome)".\n'
+                      '3. Untuk HP Android, hubungkan ke Wi-Fi/Hotspot yang sama dengan laptop, lalu gunakan IPv4 Address laptop (cek via "ipconfig" di CMD).\n'
+                      '4. Bila Windows Firewall memblokir port 80, izinkan Apache HTTP Server untuk jaringan Private.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.5,
+                        color: AppColors.textMuted,
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _clearCache,
-                        icon: const Icon(Icons.cleaning_services_outlined),
-                        label: const Text('Bersihkan Cache'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          _card(
-            title: 'Panduan Koneksi HP ke Laptop',
-            child: const Text(
-              '1. Pastikan Apache & MySQL di XAMPP Control Panel sedang Running.\n'
-              '2. Hubungkan HP Android dan laptop ke Wi-Fi atau Hotspot yang sama.\n'
-              '3. Jika IP Wi-Fi laptop berubah, jalankan "ipconfig" di CMD laptop, lihat IPv4 Address, lalu ganti di kolom Alamat API di atas (tanpa perlu build APK ulang).\n'
-              '4. Bila Windows Firewall memblokir port 80, izinkan Apache HTTP Server untuk jaringan Private.',
-              style: TextStyle(
-                fontSize: 12.5,
-                height: 1.5,
-                color: AppColors.textMuted,
+                  ),
+                ],
               ),
             ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
