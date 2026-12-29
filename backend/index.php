@@ -25,6 +25,9 @@ try {
     match ($action) {
         'ping' => handle_ping($pdo),
         'dashboard' => handle_dashboard($pdo),
+        'pelanggan_list' => handle_pelanggan_list($pdo),
+        'pelanggan_save' => handle_pelanggan_save($pdo),
+        'pelanggan_delete' => handle_pelanggan_delete($pdo),
         'laundry_list' => handle_laundry_list($pdo),
         'laundry_save' => handle_laundry_save($pdo),
         'laundry_delete' => handle_laundry_delete($pdo),
@@ -51,7 +54,7 @@ function handle_ping(PDO $pdo): void
     $pdo->query('SELECT 1');
     json_response([
         'status' => 'ok',
-        'message' => 'Kurir Laundry API terhubung ke db_kurir_laundry',
+        'message' => 'Kurir Laundry API terhubung ke db_kurir_laundry (5 tabel)',
         'server_time' => date('Y-m-d H:i:s'),
     ]);
 }
@@ -94,8 +97,18 @@ function handle_dashboard(PDO $pdo): void
     )->fetch();
 
     $activeStmt = $pdo->query(
-        "SELECT t.*, l.nama_laundry, l.alamat AS alamat_laundry, l.no_hp AS no_hp_laundry
+        "SELECT
+            t.*,
+            p.kode_pelanggan,
+            p.nama_pelanggan,
+            p.no_hp AS no_hp_pelanggan,
+            p.alamat AS alamat_jemput,
+            l.kode_laundry,
+            l.nama_laundry,
+            l.alamat AS alamat_laundry,
+            l.no_hp AS no_hp_laundry
          FROM tb_transaksi t
+         INNER JOIN tb_pelanggan p ON p.id_pelanggan = t.id_pelanggan
          INNER JOIN tb_laundry l ON l.id_laundry = t.id_laundry
          WHERE t.status <> 'Selesai Diambil'
          ORDER BY FIELD(t.status, 'Siap Diambil', 'Dikirim ke Laundry'), t.waktu_kirim DESC
@@ -118,11 +131,122 @@ function handle_dashboard(PDO $pdo): void
     ]);
 }
 
+function handle_pelanggan_list(PDO $pdo): void
+{
+    $stmt = $pdo->query(
+        "SELECT
+            p.id_pelanggan,
+            p.kode_pelanggan,
+            p.nama_pelanggan,
+            p.no_hp,
+            p.alamat,
+            p.created_at,
+            COUNT(t.id_transaksi) AS total_order,
+            SUM(CASE WHEN t.status <> 'Selesai Diambil' AND t.id_transaksi IS NOT NULL THEN 1 ELSE 0 END) AS order_aktif
+         FROM tb_pelanggan p
+         LEFT JOIN tb_transaksi t ON t.id_pelanggan = p.id_pelanggan
+         GROUP BY p.id_pelanggan, p.kode_pelanggan, p.nama_pelanggan, p.no_hp, p.alamat, p.created_at
+         ORDER BY p.nama_pelanggan ASC"
+    );
+
+    $rows = array_map(static function (array $row): array {
+        $row['id_pelanggan'] = (int) $row['id_pelanggan'];
+        $row['total_order'] = (int) $row['total_order'];
+        $row['order_aktif'] = (int) $row['order_aktif'];
+        return $row;
+    }, $stmt->fetchAll());
+
+    json_response(['status' => 'ok', 'data' => $rows]);
+}
+
+function handle_pelanggan_save(PDO $pdo): void
+{
+    $data = read_request_data();
+    $id = isset($data['id_pelanggan']) && $data['id_pelanggan'] !== '' ? (int) $data['id_pelanggan'] : 0;
+    $nama = trim((string) ($data['nama_pelanggan'] ?? ''));
+    $noHp = trim((string) ($data['no_hp'] ?? ''));
+    $alamat = trim((string) ($data['alamat'] ?? ''));
+
+    if ($nama === '') {
+        throw new InvalidArgumentException('Nama pelanggan wajib diisi.');
+    }
+
+    if ($id > 0) {
+        $stmt = $pdo->prepare(
+            'UPDATE tb_pelanggan SET nama_pelanggan = :nama, no_hp = :no_hp, alamat = :alamat WHERE id_pelanggan = :id'
+        );
+        $stmt->execute([
+            ':nama' => $nama,
+            ':no_hp' => $noHp !== '' ? $noHp : null,
+            ':alamat' => $alamat !== '' ? $alamat : null,
+            ':id' => $id,
+        ]);
+    } else {
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare(
+                'INSERT INTO tb_pelanggan (kode_pelanggan, nama_pelanggan, no_hp, alamat) VALUES (:kode, :nama, :no_hp, :alamat)'
+            );
+            $stmt->execute([
+                ':kode' => 'PLG-TMP-' . bin2hex(random_bytes(4)),
+                ':nama' => $nama,
+                ':no_hp' => $noHp !== '' ? $noHp : null,
+                ':alamat' => $alamat !== '' ? $alamat : null,
+            ]);
+            $id = (int) $pdo->lastInsertId();
+            $upd = $pdo->prepare('UPDATE tb_pelanggan SET kode_pelanggan = :kode WHERE id_pelanggan = :id');
+            $upd->execute([':kode' => sprintf('PLG-%04d', $id), ':id' => $id]);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    $row = $pdo->prepare('SELECT * FROM tb_pelanggan WHERE id_pelanggan = :id LIMIT 1');
+    $row->execute([':id' => $id]);
+    $pelanggan = $row->fetch();
+    if ($pelanggan) {
+        $pelanggan['id_pelanggan'] = (int) $pelanggan['id_pelanggan'];
+    }
+
+    json_response([
+        'status' => 'ok',
+        'message' => 'Data pelanggan berhasil disimpan.',
+        'data' => $pelanggan,
+    ]);
+}
+
+function handle_pelanggan_delete(PDO $pdo): void
+{
+    $data = read_request_data();
+    $id = (int) ($data['id_pelanggan'] ?? ($_GET['id'] ?? 0));
+    if ($id <= 0) {
+        throw new InvalidArgumentException('ID pelanggan tidak valid.');
+    }
+
+    $checkStmt = $pdo->prepare('SELECT COUNT(*) FROM tb_transaksi WHERE id_pelanggan = :id');
+    $checkStmt->execute([':id' => $id]);
+    if ((int) $checkStmt->fetchColumn() > 0) {
+        json_response([
+            'status' => 'error',
+            'message' => 'Pelanggan ini masih memiliki riwayat transaksi (FK RESTRICT) dan tidak dapat dihapus.',
+        ], 409);
+    }
+
+    $stmt = $pdo->prepare('DELETE FROM tb_pelanggan WHERE id_pelanggan = :id');
+    $stmt->execute([':id' => $id]);
+    json_response(['status' => 'ok', 'message' => 'Data pelanggan berhasil dihapus.']);
+}
+
 function handle_laundry_list(PDO $pdo): void
 {
     $stmt = $pdo->query(
         "SELECT
             l.id_laundry,
+            l.kode_laundry,
             l.nama_laundry,
             l.alamat,
             l.no_hp,
@@ -131,7 +255,7 @@ function handle_laundry_list(PDO $pdo): void
             SUM(CASE WHEN t.status <> 'Selesai Diambil' AND t.id_transaksi IS NOT NULL THEN 1 ELSE 0 END) AS order_aktif
          FROM tb_laundry l
          LEFT JOIN tb_transaksi t ON t.id_laundry = l.id_laundry
-         GROUP BY l.id_laundry, l.nama_laundry, l.alamat, l.no_hp, l.created_at
+         GROUP BY l.id_laundry, l.kode_laundry, l.nama_laundry, l.alamat, l.no_hp, l.created_at
          ORDER BY l.nama_laundry ASC"
     );
 
@@ -168,15 +292,27 @@ function handle_laundry_save(PDO $pdo): void
             ':id' => $id,
         ]);
     } else {
-        $stmt = $pdo->prepare(
-            'INSERT INTO tb_laundry (nama_laundry, alamat, no_hp) VALUES (:nama, :alamat, :no_hp)'
-        );
-        $stmt->execute([
-            ':nama' => $nama,
-            ':alamat' => $alamat !== '' ? $alamat : null,
-            ':no_hp' => $noHp !== '' ? $noHp : null,
-        ]);
-        $id = (int) $pdo->lastInsertId();
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare(
+                'INSERT INTO tb_laundry (kode_laundry, nama_laundry, alamat, no_hp) VALUES (:kode, :nama, :alamat, :no_hp)'
+            );
+            $stmt->execute([
+                ':kode' => 'LND-TMP-' . bin2hex(random_bytes(4)),
+                ':nama' => $nama,
+                ':alamat' => $alamat !== '' ? $alamat : null,
+                ':no_hp' => $noHp !== '' ? $noHp : null,
+            ]);
+            $id = (int) $pdo->lastInsertId();
+            $upd = $pdo->prepare('UPDATE tb_laundry SET kode_laundry = :kode WHERE id_laundry = :id');
+            $upd->execute([':kode' => sprintf('LND-%04d', $id), ':id' => $id]);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
     }
 
     $row = $pdo->prepare('SELECT * FROM tb_laundry WHERE id_laundry = :id LIMIT 1');
@@ -206,7 +342,7 @@ function handle_laundry_delete(PDO $pdo): void
     if ((int) $checkStmt->fetchColumn() > 0) {
         json_response([
             'status' => 'error',
-            'message' => 'Mitra laundry ini masih memiliki riwayat transaksi dan tidak dapat dihapus.',
+            'message' => 'Mitra laundry ini masih memiliki riwayat transaksi (FK RESTRICT) dan tidak dapat dihapus.',
         ], 409);
     }
 
@@ -219,6 +355,7 @@ function handle_transaksi_list(PDO $pdo): void
 {
     $status = trim((string) ($_GET['status'] ?? ''));
     $idLaundry = (int) ($_GET['id_laundry'] ?? 0);
+    $idPelanggan = (int) ($_GET['id_pelanggan'] ?? 0);
     $query = trim((string) ($_GET['q'] ?? ''));
     $limit = max(1, min(100, (int) ($_GET['limit'] ?? 50)));
     $offset = max(0, (int) ($_GET['offset'] ?? 0));
@@ -238,19 +375,36 @@ function handle_transaksi_list(PDO $pdo): void
         $params[':id_laundry'] = $idLaundry;
     }
 
+    if ($idPelanggan > 0) {
+        $where[] = 't.id_pelanggan = :id_pelanggan';
+        $params[':id_pelanggan'] = $idPelanggan;
+    }
+
     if ($query !== '') {
-        $where[] = '(t.nama_pelanggan LIKE :q1 OR t.catatan_pakaian LIKE :q2 OR l.nama_laundry LIKE :q3 OR t.no_hp_pelanggan LIKE :q4)';
+        $where[] = '(t.kode_transaksi LIKE :q1 OR p.kode_pelanggan LIKE :q2 OR p.nama_pelanggan LIKE :q3 OR t.catatan_pakaian LIKE :q4 OR l.nama_laundry LIKE :q5 OR p.no_hp LIKE :q6)';
         $like = '%' . $query . '%';
         $params[':q1'] = $like;
         $params[':q2'] = $like;
         $params[':q3'] = $like;
         $params[':q4'] = $like;
+        $params[':q5'] = $like;
+        $params[':q6'] = $like;
     }
 
     $whereSql = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
 
-    $sql = "SELECT t.*, l.nama_laundry, l.alamat AS alamat_laundry, l.no_hp AS no_hp_laundry
+    $sql = "SELECT
+                t.*,
+                p.kode_pelanggan,
+                p.nama_pelanggan,
+                p.no_hp AS no_hp_pelanggan,
+                p.alamat AS alamat_jemput,
+                l.kode_laundry,
+                l.nama_laundry,
+                l.alamat AS alamat_laundry,
+                l.no_hp AS no_hp_laundry
             FROM tb_transaksi t
+            INNER JOIN tb_pelanggan p ON p.id_pelanggan = t.id_pelanggan
             INNER JOIN tb_laundry l ON l.id_laundry = t.id_laundry
             $whereSql
             ORDER BY t.waktu_kirim DESC, t.id_transaksi DESC
@@ -286,9 +440,6 @@ function handle_transaksi_detail(PDO $pdo): void
 function handle_transaksi_create(PDO $pdo): void
 {
     $data = read_request_data();
-    $namaPelanggan = trim((string) ($data['nama_pelanggan'] ?? ''));
-    $noHpPelanggan = trim((string) ($data['no_hp_pelanggan'] ?? ''));
-    $alamatJemput = trim((string) ($data['alamat_jemput'] ?? ''));
     $idLaundry = (int) ($data['id_laundry'] ?? 0);
     $catatan = trim((string) ($data['catatan_pakaian'] ?? ''));
     $beratRaw = $data['berat_kg'] ?? null;
@@ -299,9 +450,6 @@ function handle_transaksi_create(PDO $pdo): void
     $clientUid = trim((string) ($data['client_uid'] ?? ''));
     $waktuKirim = trim((string) ($data['waktu_kirim'] ?? ''));
 
-    if ($namaPelanggan === '') {
-        throw new InvalidArgumentException('Nama pelanggan wajib diisi.');
-    }
     if ($idLaundry <= 0) {
         throw new InvalidArgumentException('Tujuan laundry wajib dipilih.');
     }
@@ -334,26 +482,27 @@ function handle_transaksi_create(PDO $pdo): void
 
     $pdo->beginTransaction();
     try {
-        $insert = $pdo->prepare(
-            'INSERT INTO tb_transaksi (
-                client_uid, nama_pelanggan, no_hp_pelanggan, alamat_jemput, id_laundry,
-                catatan_pakaian, berat_kg, total_biaya, status_bayar, status, waktu_kirim, waktu_ambil
-             ) VALUES (
-                :client_uid, :nama_pelanggan, :no_hp_pelanggan, :alamat_jemput, :id_laundry,
-                :catatan_pakaian, :berat_kg, :total_biaya, :status_bayar, :status, :waktu_kirim, :waktu_ambil
-             )'
-        );
+        $idPelanggan = resolve_or_create_pelanggan($pdo, $data);
 
         $waktuKirimVal = ($waktuKirim !== '' && strtotime($waktuKirim) !== false)
             ? date('Y-m-d H:i:s', strtotime($waktuKirim))
             : date('Y-m-d H:i:s');
         $waktuAmbilVal = ($status === 'Selesai Diambil') ? date('Y-m-d H:i:s') : null;
 
+        $insert = $pdo->prepare(
+            'INSERT INTO tb_transaksi (
+                kode_transaksi, client_uid, id_pelanggan, id_laundry,
+                catatan_pakaian, berat_kg, total_biaya, status_bayar, status, waktu_kirim, waktu_ambil
+             ) VALUES (
+                :kode_transaksi, :client_uid, :id_pelanggan, :id_laundry,
+                :catatan_pakaian, :berat_kg, :total_biaya, :status_bayar, :status, :waktu_kirim, :waktu_ambil
+             )'
+        );
+
         $insert->execute([
+            ':kode_transaksi' => 'TRX-TMP-' . bin2hex(random_bytes(4)),
             ':client_uid' => $clientUid !== '' ? $clientUid : null,
-            ':nama_pelanggan' => $namaPelanggan,
-            ':no_hp_pelanggan' => $noHpPelanggan !== '' ? $noHpPelanggan : null,
-            ':alamat_jemput' => $alamatJemput !== '' ? $alamatJemput : null,
+            ':id_pelanggan' => $idPelanggan,
             ':id_laundry' => $idLaundry,
             ':catatan_pakaian' => $catatan !== '' ? $catatan : null,
             ':berat_kg' => $beratKg,
@@ -365,14 +514,18 @@ function handle_transaksi_create(PDO $pdo): void
         ]);
 
         $transaksiId = (int) $pdo->lastInsertId();
+        $kodeTransaksi = sprintf('TRX-%s-%04d', date('Ymd', strtotime($waktuKirimVal)), $transaksiId);
+        $updKode = $pdo->prepare('UPDATE tb_transaksi SET kode_transaksi = :kode WHERE id_transaksi = :id');
+        $updKode->execute([':kode' => $kodeTransaksi, ':id' => $transaksiId]);
+
         $rawKategori = (string) ($data['kategori_foto'] ?? 'Kotor');
-        $kategori = in_array($rawKategori, VALID_KATEGORI_FOTO, true)
-            ? $rawKategori
-            : 'Kotor';
+        $kategori = in_array($rawKategori, VALID_KATEGORI_FOTO, true) ? $rawKategori : 'Kotor';
 
         $uploadedFiles = normalize_uploaded_files('foto');
         $base64List = is_array($data['foto_pakaian'] ?? null) ? $data['foto_pakaian'] : [];
         save_transaction_photos($pdo, $transaksiId, $kategori, $uploadedFiles, $base64List);
+
+        record_status_history($pdo, $transaksiId, null, $status, 'Order cucian dicatat');
 
         $pdo->commit();
     } catch (Throwable $e) {
@@ -402,73 +555,109 @@ function handle_transaksi_update(PDO $pdo): void
         json_response(['status' => 'error', 'message' => 'Transaksi tidak ditemukan.'], 404);
     }
 
-    $fields = [];
-    $params = [':id' => $id];
+    $pdo->beginTransaction();
+    try {
+        $pelangganId = (int) $current['id_pelanggan'];
+        if (array_key_exists('id_pelanggan', $data) && (int) $data['id_pelanggan'] > 0) {
+            $pelangganId = (int) $data['id_pelanggan'];
+        }
 
-    if (array_key_exists('nama_pelanggan', $data)) {
-        $nama = trim((string) $data['nama_pelanggan']);
-        if ($nama === '') {
-            throw new InvalidArgumentException('Nama pelanggan tidak boleh kosong.');
+        $pelangganFields = [];
+        $pelangganParams = [':pid' => $pelangganId];
+        if (array_key_exists('nama_pelanggan', $data)) {
+            $nama = trim((string) $data['nama_pelanggan']);
+            if ($nama === '') {
+                throw new InvalidArgumentException('Nama pelanggan tidak boleh kosong.');
+            }
+            $pelangganFields[] = 'nama_pelanggan = :nama';
+            $pelangganParams[':nama'] = $nama;
         }
-        $fields[] = 'nama_pelanggan = :nama_pelanggan';
-        $params[':nama_pelanggan'] = $nama;
-    }
-    if (array_key_exists('no_hp_pelanggan', $data)) {
-        $hp = trim((string) $data['no_hp_pelanggan']);
-        $fields[] = 'no_hp_pelanggan = :no_hp_pelanggan';
-        $params[':no_hp_pelanggan'] = $hp !== '' ? $hp : null;
-    }
-    if (array_key_exists('alamat_jemput', $data)) {
-        $alamat = trim((string) $data['alamat_jemput']);
-        $fields[] = 'alamat_jemput = :alamat_jemput';
-        $params[':alamat_jemput'] = $alamat !== '' ? $alamat : null;
-    }
-    if (array_key_exists('id_laundry', $data)) {
-        $idLaundry = (int) $data['id_laundry'];
-        $fields[] = 'id_laundry = :id_laundry';
-        $params[':id_laundry'] = $idLaundry;
-    }
-    if (array_key_exists('catatan_pakaian', $data)) {
-        $catatan = trim((string) $data['catatan_pakaian']);
-        $fields[] = 'catatan_pakaian = :catatan_pakaian';
-        $params[':catatan_pakaian'] = $catatan !== '' ? $catatan : null;
-    }
-    if (array_key_exists('berat_kg', $data)) {
-        $berat = $data['berat_kg'];
-        $fields[] = 'berat_kg = :berat_kg';
-        $params[':berat_kg'] = ($berat !== null && $berat !== '') ? (float) $berat : null;
-    }
-    if (array_key_exists('total_biaya', $data)) {
-        $fields[] = 'total_biaya = :total_biaya';
-        $params[':total_biaya'] = max(0, (int) $data['total_biaya']);
-    }
-    if (array_key_exists('status_bayar', $data)) {
-        $bayar = (string) $data['status_bayar'];
-        if (!in_array($bayar, VALID_BAYAR, true)) {
-            throw new InvalidArgumentException('Status bayar tidak valid.');
+        if (array_key_exists('no_hp_pelanggan', $data)) {
+            $hp = trim((string) $data['no_hp_pelanggan']);
+            $pelangganFields[] = 'no_hp = :no_hp';
+            $pelangganParams[':no_hp'] = $hp !== '' ? $hp : null;
         }
-        $fields[] = 'status_bayar = :status_bayar';
-        $params[':status_bayar'] = $bayar;
-    }
-    if (array_key_exists('status', $data)) {
-        $status = (string) $data['status'];
-        if (!in_array($status, VALID_STATUS, true)) {
-            throw new InvalidArgumentException('Status transaksi tidak valid.');
+        if (array_key_exists('alamat_jemput', $data)) {
+            $alamat = trim((string) $data['alamat_jemput']);
+            $pelangganFields[] = 'alamat = :alamat';
+            $pelangganParams[':alamat'] = $alamat !== '' ? $alamat : null;
         }
-        $fields[] = 'status = :status';
-        $params[':status'] = $status;
+        if (!empty($pelangganFields)) {
+            $pStmt = $pdo->prepare('UPDATE tb_pelanggan SET ' . implode(', ', $pelangganFields) . ' WHERE id_pelanggan = :pid');
+            $pStmt->execute($pelangganParams);
+        }
 
-        if ($status === 'Selesai Diambil') {
-            $fields[] = 'waktu_ambil = COALESCE(waktu_ambil, NOW())';
-        } else {
-            $fields[] = 'waktu_ambil = NULL';
-        }
-    }
+        $fields = [];
+        $params = [':id' => $id];
 
-    if (!empty($fields)) {
-        $sql = 'UPDATE tb_transaksi SET ' . implode(', ', $fields) . ' WHERE id_transaksi = :id';
-        $stmt = $pdo->prepare($sql);
-        $stmt->execute($params);
+        if ($pelangganId !== (int) $current['id_pelanggan']) {
+            $fields[] = 'id_pelanggan = :id_pelanggan';
+            $params[':id_pelanggan'] = $pelangganId;
+        }
+        if (array_key_exists('id_laundry', $data)) {
+            $fields[] = 'id_laundry = :id_laundry';
+            $params[':id_laundry'] = (int) $data['id_laundry'];
+        }
+        if (array_key_exists('catatan_pakaian', $data)) {
+            $catatan = trim((string) $data['catatan_pakaian']);
+            $fields[] = 'catatan_pakaian = :catatan_pakaian';
+            $params[':catatan_pakaian'] = $catatan !== '' ? $catatan : null;
+        }
+        if (array_key_exists('berat_kg', $data)) {
+            $berat = $data['berat_kg'];
+            $fields[] = 'berat_kg = :berat_kg';
+            $params[':berat_kg'] = ($berat !== null && $berat !== '') ? (float) $berat : null;
+        }
+        if (array_key_exists('total_biaya', $data)) {
+            $fields[] = 'total_biaya = :total_biaya';
+            $params[':total_biaya'] = max(0, (int) $data['total_biaya']);
+        }
+        if (array_key_exists('status_bayar', $data)) {
+            $bayar = (string) $data['status_bayar'];
+            if (!in_array($bayar, VALID_BAYAR, true)) {
+                throw new InvalidArgumentException('Status bayar tidak valid.');
+            }
+            $fields[] = 'status_bayar = :status_bayar';
+            $params[':status_bayar'] = $bayar;
+        }
+
+        $statusChangedTo = null;
+        if (array_key_exists('status', $data)) {
+            $status = (string) $data['status'];
+            if (!in_array($status, VALID_STATUS, true)) {
+                throw new InvalidArgumentException('Status transaksi tidak valid.');
+            }
+            $fields[] = 'status = :status';
+            $params[':status'] = $status;
+
+            if ($status === 'Selesai Diambil') {
+                $fields[] = 'waktu_ambil = COALESCE(waktu_ambil, NOW())';
+            } else {
+                $fields[] = 'waktu_ambil = NULL';
+            }
+
+            if ($status !== $current['status']) {
+                $statusChangedTo = $status;
+            }
+        }
+
+        if (!empty($fields)) {
+            $sql = 'UPDATE tb_transaksi SET ' . implode(', ', $fields) . ' WHERE id_transaksi = :id';
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($params);
+        }
+
+        if ($statusChangedTo !== null) {
+            $ket = isset($data['keterangan_status']) ? (string) $data['keterangan_status'] : 'Status diperbarui';
+            record_status_history($pdo, $id, $current['status'], $statusChangedTo, $ket);
+        }
+
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
     }
 
     json_response([
@@ -508,12 +697,17 @@ function handle_upload_foto(PDO $pdo): void
 
         $updates = [];
         $params = [':id' => $id];
+        $statusChangedTo = null;
 
         if (!empty($data['status']) && in_array((string) $data['status'], VALID_STATUS, true)) {
+            $newStatus = (string) $data['status'];
             $updates[] = 'status = :status';
-            $params[':status'] = (string) $data['status'];
-            if ($params[':status'] === 'Selesai Diambil') {
+            $params[':status'] = $newStatus;
+            if ($newStatus === 'Selesai Diambil') {
                 $updates[] = 'waktu_ambil = COALESCE(waktu_ambil, NOW())';
+            }
+            if ($newStatus !== $current['status']) {
+                $statusChangedTo = $newStatus;
             }
         }
         if (!empty($data['status_bayar']) && in_array((string) $data['status_bayar'], VALID_BAYAR, true)) {
@@ -532,6 +726,16 @@ function handle_upload_foto(PDO $pdo): void
         if (!empty($updates)) {
             $stmt = $pdo->prepare('UPDATE tb_transaksi SET ' . implode(', ', $updates) . ' WHERE id_transaksi = :id');
             $stmt->execute($params);
+        }
+
+        if ($statusChangedTo !== null) {
+            record_status_history(
+                $pdo,
+                $id,
+                $current['status'],
+                $statusChangedTo,
+                'Upload ' . count($saved) . ' foto ' . $kategori
+            );
         }
 
         $pdo->commit();
@@ -607,5 +811,5 @@ function handle_transaksi_delete(PDO $pdo): void
         }
     }
 
-    json_response(['status' => 'ok', 'message' => 'Transaksi dan fotonya berhasil dihapus.']);
+    json_response(['status' => 'ok', 'message' => 'Transaksi, riwayat status, dan fotonya berhasil dihapus.']);
 }

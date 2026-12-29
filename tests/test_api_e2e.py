@@ -1,6 +1,7 @@
 import base64
 import json
 import mimetypes
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -24,8 +25,11 @@ def call_json(action: str, payload: dict):
     req = urllib.request.Request(
         url, data=data, headers={"Content-Type": "application/json"}, method="POST"
     )
-    with urllib.request.urlopen(req, timeout=10) as resp:
-        return resp.status, json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read().decode("utf-8"))
 
 
 def call_multipart(action: str, fields: dict, files: list[tuple[str, str, bytes]]):
@@ -65,22 +69,33 @@ def main():
 
     status, laundries = call_get("laundry_list")
     assert status == 200 and len(laundries["data"]) >= 2, laundries
+    assert laundries["data"][0]["kode_laundry"].startswith("LND-"), laundries
 
-    # Test create laundry + delete later
+    status, customers = call_get("pelanggan_list")
+    assert status == 200 and len(customers["data"]) >= 1, customers
+
+    # Test create laundry & pelanggan
     _, new_laundry = call_json(
         "laundry_save",
         {"nama_laundry": "Laundry Uji", "alamat": "Jl. Tes", "no_hp": "08123"},
     )
     laundry_id = new_laundry["data"]["id_laundry"]
+    assert new_laundry["data"]["kode_laundry"].startswith("LND-"), new_laundry
+
+    _, new_cust = call_json(
+        "pelanggan_save",
+        {"nama_pelanggan": "Pelanggan Uji E2E", "no_hp": "0812999", "alamat": "Blok A"},
+    )
+    pelanggan_id = new_cust["data"]["id_pelanggan"]
+    assert new_cust["data"]["kode_pelanggan"].startswith("PLG-"), new_cust
 
     # Test create transaction with dirty photo + client_uid idempotency
     uid = str(uuid.uuid4())
     status, created = call_multipart(
         "transaksi_create",
         {
-            "nama_pelanggan": "Tester Kurir",
-            "no_hp_pelanggan": "0812999",
-            "alamat_jemput": "Blok A",
+            "id_pelanggan": str(pelanggan_id),
+            "nama_pelanggan": "Pelanggan Uji E2E",
             "id_laundry": str(laundry_id),
             "catatan_pakaian": "2 kemeja, 1 celana",
             "berat_kg": "2.5",
@@ -92,18 +107,34 @@ def main():
     )
     assert status == 201 and created["data"]["jumlah_foto_kotor"] == 1, created
     tx_id = created["data"]["id_transaksi"]
+    assert created["data"]["kode_transaksi"].startswith("TRX-"), created["data"]
+    assert created["data"]["id_pelanggan"] == pelanggan_id, created["data"]
+    assert len(created["data"]["riwayat_status"]) == 1, created["data"]
+
+    # Test FK RESTRICT prevents deleting customer/laundry that still has transactions
+    restrict_code, _ = call_json("pelanggan_delete", {"id_pelanggan": pelanggan_id})
+    assert restrict_code == 409, restrict_code
+    restrict_lnd_code, _ = call_json("laundry_delete", {"id_laundry": laundry_id})
+    assert restrict_lnd_code == 409, restrict_lnd_code
 
     # Test idempotency retry with same client_uid
     _, retry = call_multipart(
         "transaksi_create",
         {
-            "nama_pelanggan": "Tester Kurir",
+            "nama_pelanggan": "Pelanggan Uji E2E",
             "id_laundry": str(laundry_id),
             "client_uid": uid,
         },
         [],
     )
     assert retry["data"]["id_transaksi"] == tx_id, retry
+
+    # Test status update records history
+    _, moved = call_json(
+        "transaksi_update",
+        {"id_transaksi": tx_id, "status": "Siap Diambil"},
+    )
+    assert len(moved["data"]["riwayat_status"]) == 2, moved["data"]
 
     # Test upload clean photo + complete status
     status, uploaded = call_multipart(
@@ -123,6 +154,7 @@ def main():
     assert tx_data["waktu_ambil"] is not None
     assert tx_data["jumlah_foto_kotor"] == 1
     assert tx_data["jumlah_foto_bersih"] == 1
+    assert len(tx_data["riwayat_status"]) == 3, tx_data
 
     # Verify both photos are downloadable from ?action=foto&file=...
     for photo in tx_data["foto_kotor"] + tx_data["foto_bersih"]:
@@ -137,10 +169,12 @@ def main():
     # Cleanup test data
     _, del_tx = call_json("transaksi_delete", {"id_transaksi": tx_id})
     assert del_tx["status"] == "ok"
+    _, del_cust = call_json("pelanggan_delete", {"id_pelanggan": pelanggan_id})
+    assert del_cust["status"] == "ok"
     _, del_laundry = call_json("laundry_delete", {"id_laundry": laundry_id})
     assert del_laundry["status"] == "ok"
 
-    print("ALL API E2E CHECKS PASSED")
+    print("ALL 5-TABLE API E2E CHECKS PASSED")
 
 
 if __name__ == "__main__":

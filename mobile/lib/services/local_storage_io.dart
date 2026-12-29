@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../models/laundry_partner.dart';
+import '../models/pelanggan.dart';
 import '../models/picked_photo.dart';
 import '../models/transaksi_cucian.dart';
 import 'local_storage_service.dart';
@@ -28,12 +29,18 @@ class IoLocalStorageService extends LocalStorageService {
     final path = p.join(dbPath, 'kurir_laundry_cache.db');
     _db = await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE app_settings (
             key_name TEXT PRIMARY KEY,
             val TEXT NOT NULL
+          )
+        ''');
+        await db.execute('''
+          CREATE TABLE cached_pelanggan (
+            id_pelanggan INTEGER PRIMARY KEY,
+            payload TEXT NOT NULL
           )
         ''');
         await db.execute('''
@@ -57,6 +64,16 @@ class IoLocalStorageService extends LocalStorageService {
             payload TEXT NOT NULL
           )
         ''');
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS cached_pelanggan (
+              id_pelanggan INTEGER PRIMARY KEY,
+              payload TEXT NOT NULL
+            )
+          ''');
+        }
       },
     );
     return _db!;
@@ -111,6 +128,35 @@ class IoLocalStorageService extends LocalStorageService {
       await root.create(recursive: true);
     }
     return root;
+  }
+
+  @override
+  Future<void> saveCustomersCache(List<Pelanggan> items) async {
+    final db = await _getDb();
+    await db.transaction((txn) async {
+      await txn.delete('cached_pelanggan');
+      for (final item in items) {
+        await txn.insert(
+          'cached_pelanggan',
+          {
+            'id_pelanggan': item.idPelanggan,
+            'payload': jsonEncode(item.toJson()),
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    });
+  }
+
+  @override
+  Future<List<Pelanggan>> loadCustomersCache() async {
+    final db = await _getDb();
+    final rows =
+        await db.query('cached_pelanggan', orderBy: 'id_pelanggan ASC');
+    return rows
+        .map((r) => Pelanggan.fromJson(
+            jsonDecode(r['payload'] as String) as Map<String, dynamic>))
+        .toList();
   }
 
   @override

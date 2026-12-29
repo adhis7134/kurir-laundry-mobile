@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 
 import 'package:kurir_laundry_app/main.dart';
 import 'package:kurir_laundry_app/models/laundry_partner.dart';
+import 'package:kurir_laundry_app/models/pelanggan.dart';
 import 'package:kurir_laundry_app/models/picked_photo.dart';
 import 'package:kurir_laundry_app/models/transaksi_cucian.dart';
 import 'package:kurir_laundry_app/services/api_service.dart';
@@ -33,9 +34,29 @@ class _FakeStorage extends LocalStorageService {
   Future<void> setLastSyncAt(String isoTime) async => _lastSync = isoTime;
 
   @override
+  Future<void> saveCustomersCache(List<Pelanggan> items) async {}
+
+  @override
+  Future<List<Pelanggan>> loadCustomersCache() async => const [
+        Pelanggan(
+          idPelanggan: 1,
+          kodePelanggan: 'PLG-0001',
+          namaPelanggan: 'Ujang',
+        ),
+      ];
+
+  @override
   Future<List<LaundryPartner>> loadLaundriesCache() async => const [
-        LaundryPartner(idLaundry: 1, namaLaundry: 'Indomaret'),
-        LaundryPartner(idLaundry: 2, namaLaundry: 'Pink Laundry'),
+        LaundryPartner(
+          idLaundry: 1,
+          kodeLaundry: 'LND-0001',
+          namaLaundry: 'Indomaret',
+        ),
+        LaundryPartner(
+          idLaundry: 2,
+          kodeLaundry: 'LND-0002',
+          namaLaundry: 'Pink Laundry',
+        ),
       ];
 
   @override
@@ -135,13 +156,36 @@ void main() {
       (WidgetTester tester) async {
     final mockClient = MockClient((request) async {
       final action = request.url.queryParameters['action'];
+      if (action == 'pelanggan_list') {
+        return http.Response(
+          jsonEncode({
+            'status': 'ok',
+            'data': [
+              {
+                'id_pelanggan': 1,
+                'kode_pelanggan': 'PLG-0001',
+                'nama_pelanggan': 'Budi Santoso',
+              },
+            ],
+          }),
+          200,
+        );
+      }
       if (action == 'laundry_list') {
         return http.Response(
           jsonEncode({
             'status': 'ok',
             'data': [
-              {'id_laundry': 1, 'nama_laundry': 'Indomaret'},
-              {'id_laundry': 2, 'nama_laundry': 'Pink Laundry'},
+              {
+                'id_laundry': 1,
+                'kode_laundry': 'LND-0001',
+                'nama_laundry': 'Indomaret',
+              },
+              {
+                'id_laundry': 2,
+                'kode_laundry': 'LND-0002',
+                'nama_laundry': 'Pink Laundry',
+              },
             ],
           }),
           200,
@@ -154,8 +198,12 @@ void main() {
             'data': [
               {
                 'id_transaksi': 1,
+                'kode_transaksi': 'TRX-20261228-0001',
+                'id_pelanggan': 1,
+                'kode_pelanggan': 'PLG-0001',
                 'nama_pelanggan': 'Budi Santoso',
                 'id_laundry': 2,
+                'kode_laundry': 'LND-0002',
                 'nama_laundry': 'Pink Laundry',
                 'catatan_pakaian': '3 kemeja putih',
                 'total_biaya': 15000,
@@ -164,6 +212,7 @@ void main() {
                 'waktu_kirim': '2026-12-28 12:00:00',
                 'foto_kotor': const [],
                 'foto_bersih': const [],
+                'riwayat_status': const [],
               },
             ],
           }),
@@ -204,6 +253,7 @@ void main() {
     expect(find.text('XAMPP Online'), findsOneWidget);
     expect(find.text('Tugas Aktif'), findsOneWidget);
     expect(find.text('Arsip Lampau'), findsOneWidget);
+    expect(find.text('TRX-20261228-0001'), findsOneWidget);
     expect(find.text('Budi Santoso'), findsOneWidget);
     expect(find.text('Pink Laundry'), findsOneWidget);
   });
@@ -217,12 +267,31 @@ void main() {
 
     final mockClient = MockClient((request) async {
       final action = request.url.queryParameters['action'];
+      if (action == 'pelanggan_list') {
+        return http.Response(
+          jsonEncode({
+            'status': 'ok',
+            'data': [
+              {
+                'id_pelanggan': 2,
+                'kode_pelanggan': 'PLG-0002',
+                'nama_pelanggan': 'Siti Aminah',
+              },
+            ],
+          }),
+          200,
+        );
+      }
       if (action == 'laundry_list') {
         return http.Response(
           jsonEncode({
             'status': 'ok',
             'data': [
-              {'id_laundry': 1, 'nama_laundry': 'Indomaret'},
+              {
+                'id_laundry': 1,
+                'kode_laundry': 'LND-0001',
+                'nama_laundry': 'Indomaret',
+              },
             ],
           }),
           200,
@@ -231,8 +300,12 @@ void main() {
       if (action == 'transaksi_list' || action == 'transaksi_detail') {
         final tx = {
           'id_transaksi': 10,
+          'kode_transaksi': 'TRX-20261228-0010',
+          'id_pelanggan': 2,
+          'kode_pelanggan': 'PLG-0002',
           'nama_pelanggan': 'Siti Aminah',
           'id_laundry': 1,
+          'kode_laundry': 'LND-0001',
           'nama_laundry': 'Indomaret',
           'catatan_pakaian': '2 sprei',
           'total_biaya': 20000,
@@ -241,6 +314,16 @@ void main() {
           'waktu_kirim': '2026-12-28 09:00:00',
           'foto_kotor': const [],
           'foto_bersih': const [],
+          'riwayat_status': [
+            {
+              'id_riwayat': 1,
+              'id_transaksi': 10,
+              'status_sebelumnya': null,
+              'status_baru': 'Dikirim ke Laundry',
+              'keterangan': 'Order cucian dicatat',
+              'waktu_ubah': '2026-12-28 09:00:00',
+            },
+          ],
         };
         return http.Response(
           jsonEncode({

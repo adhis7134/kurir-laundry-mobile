@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:web/web.dart' as web;
 
 import '../models/laundry_partner.dart';
+import '../models/pelanggan.dart';
 import '../models/picked_photo.dart';
 import '../models/transaksi_cucian.dart';
 import 'local_storage_service.dart';
@@ -14,6 +15,7 @@ LocalStorageService createPlatformStorage() => WebLocalStorageService();
 class WebLocalStorageService extends LocalStorageService {
   static const String _keyServerUrl = 'kurir_laundry_server_url';
   static const String _keyLastSync = 'kurir_laundry_last_sync';
+  static const String _keyCustomers = 'kurir_laundry_cached_pelanggan';
   static const String _keyLaundries = 'kurir_laundry_cached_laundries';
   static const String _keyTransactions = 'kurir_laundry_cached_transactions';
   static const String _keyDrafts = 'kurir_laundry_offline_drafts';
@@ -41,6 +43,24 @@ class WebLocalStorageService extends LocalStorageService {
   @override
   Future<void> setLastSyncAt(String isoTime) async {
     _storage.setItem(_keyLastSync, isoTime);
+  }
+
+  @override
+  Future<void> saveCustomersCache(List<Pelanggan> items) async {
+    _storage.setItem(
+      _keyCustomers,
+      jsonEncode(items.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  @override
+  Future<List<Pelanggan>> loadCustomersCache() async {
+    final raw = _storage.getItem(_keyCustomers);
+    if (raw == null || raw.isEmpty) return const [];
+    final list = jsonDecode(raw) as List<dynamic>;
+    return list
+        .map((e) => Pelanggan.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
   }
 
   @override

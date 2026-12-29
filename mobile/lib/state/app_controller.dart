@@ -3,6 +3,7 @@ import 'package:flutter/painting.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/laundry_partner.dart';
+import '../models/pelanggan.dart';
 import '../models/picked_photo.dart';
 import '../models/transaksi_cucian.dart';
 import '../services/api_service.dart';
@@ -34,6 +35,7 @@ class AppController extends ChangeNotifier {
   String? _statusMessage;
 
   DashboardSummary _summary = const DashboardSummary();
+  List<Pelanggan> _customers = const [];
   List<LaundryPartner> _laundries = const [];
   List<TransaksiCucian> _transactions = const [];
   List<TransaksiCucian> _offlineDrafts = const [];
@@ -53,6 +55,7 @@ class AppController extends ChangeNotifier {
   bool get isSyncing => _isSyncing;
   String? get statusMessage => _statusMessage;
   DashboardSummary get summary => _summary;
+  List<Pelanggan> get customers => _customers;
   List<LaundryPartner> get laundries => _laundries;
   List<TransaksiCucian> get transactions => _transactions;
   List<TransaksiCucian> get offlineDrafts => _offlineDrafts;
@@ -67,6 +70,7 @@ class AppController extends ChangeNotifier {
       _lastSyncAt = await storage.getLastSyncAt();
       api.updateBaseUrl(_serverUrl);
 
+      _customers = await storage.loadCustomersCache();
       _laundries = await storage.loadLaundriesCache();
       _transactions = await storage.loadTransactionsCache();
       _offlineDrafts = await storage.loadOfflineDrafts();
@@ -88,20 +92,24 @@ class AppController extends ChangeNotifier {
     notifyListeners();
 
     try {
+      final customersFuture = api.fetchCustomers();
       final laundriesFuture = api.fetchLaundries();
       final txFuture = api.fetchTransactions(limit: 100);
       final dashFuture = api.fetchDashboard();
 
+      final customers = await customersFuture;
       final laundries = await laundriesFuture;
       final transactions = await txFuture;
       final dashboard = await dashFuture;
 
+      _customers = customers;
       _laundries = laundries;
       _transactions = transactions;
       _summary = dashboard.summary;
       _isOnline = true;
       _lastSyncAt = DateTime.now().toIso8601String();
 
+      await storage.saveCustomersCache(customers);
       await storage.saveLaundriesCache(laundries);
       await storage.saveTransactionsCache(transactions);
       await storage.setLastSyncAt(_lastSyncAt!);
@@ -144,6 +152,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<SaveTransactionOutcome> createTransaction({
+    int? idPelanggan,
     required String namaPelanggan,
     String? noHpPelanggan,
     String? alamatJemput,
@@ -164,6 +173,7 @@ class AppController extends ChangeNotifier {
     if (!forceOffline) {
       try {
         final created = await api.createTransaction(
+          idPelanggan: idPelanggan,
           namaPelanggan: namaPelanggan,
           noHpPelanggan: noHpPelanggan,
           alamatJemput: alamatJemput,
@@ -192,6 +202,7 @@ class AppController extends ChangeNotifier {
     final draft = TransaksiCucian(
       idTransaksi: -DateTime.now().millisecondsSinceEpoch,
       clientUid: clientUid,
+      idPelanggan: idPelanggan,
       namaPelanggan: namaPelanggan,
       noHpPelanggan: noHpPelanggan,
       alamatJemput: alamatJemput,
@@ -234,6 +245,7 @@ class AppController extends ChangeNotifier {
 
         final uploadPhotos = await storage.loadDraftPhotosForUpload(draft);
         await api.createTransaction(
+          idPelanggan: draft.idPelanggan,
           namaPelanggan: draft.namaPelanggan,
           noHpPelanggan: draft.noHpPelanggan,
           alamatJemput: draft.alamatJemput,
@@ -352,6 +364,26 @@ class AppController extends ChangeNotifier {
     _transactions =
         _transactions.where((t) => t.idTransaksi != idTransaksi).toList();
     await storage.saveTransactionsCache(_transactions);
+    await refreshAll();
+  }
+
+  Future<void> saveCustomer({
+    int? idPelanggan,
+    required String namaPelanggan,
+    String? noHp,
+    String? alamat,
+  }) async {
+    await api.saveCustomer(
+      idPelanggan: idPelanggan,
+      namaPelanggan: namaPelanggan,
+      noHp: noHp,
+      alamat: alamat,
+    );
+    await refreshAll();
+  }
+
+  Future<void> deleteCustomer(int idPelanggan) async {
+    await api.deleteCustomer(idPelanggan);
     await refreshAll();
   }
 

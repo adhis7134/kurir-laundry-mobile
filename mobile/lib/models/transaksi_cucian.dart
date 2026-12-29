@@ -1,12 +1,17 @@
 import 'cucian_photo.dart';
+import 'riwayat_status.dart';
 
 class TransaksiCucian {
   final int idTransaksi;
+  final String? kodeTransaksi;
   final String? clientUid;
+  final int? idPelanggan;
+  final String? kodePelanggan;
   final String namaPelanggan;
   final String? noHpPelanggan;
   final String? alamatJemput;
   final int idLaundry;
+  final String? kodeLaundry;
   final String namaLaundry;
   final String? alamatLaundry;
   final String? catatanPakaian;
@@ -18,16 +23,21 @@ class TransaksiCucian {
   final String? waktuAmbil;
   final List<CucianPhoto> fotoKotor;
   final List<CucianPhoto> fotoBersih;
+  final List<RiwayatStatus> riwayatStatus;
   final bool isOfflineDraft;
   final List<String> localPhotoPaths;
 
   const TransaksiCucian({
     required this.idTransaksi,
+    this.kodeTransaksi,
     this.clientUid,
+    this.idPelanggan,
+    this.kodePelanggan,
     required this.namaPelanggan,
     this.noHpPelanggan,
     this.alamatJemput,
     required this.idLaundry,
+    this.kodeLaundry,
     required this.namaLaundry,
     this.alamatLaundry,
     this.catatanPakaian,
@@ -39,6 +49,7 @@ class TransaksiCucian {
     this.waktuAmbil,
     this.fotoKotor = const [],
     this.fotoBersih = const [],
+    this.riwayatStatus = const [],
     this.isOfflineDraft = false,
     this.localPhotoPaths = const [],
   });
@@ -50,6 +61,14 @@ class TransaksiCucian {
       isOfflineDraft ? localPhotoPaths.length : fotoKotor.length;
   int get jumlahFotoBersih => fotoBersih.length;
 
+  String get displayKode {
+    if (isOfflineDraft) return 'DRAFT-OFFLINE';
+    if (kodeTransaksi != null && kodeTransaksi!.isNotEmpty) {
+      return kodeTransaksi!;
+    }
+    return 'TRX-#$idTransaksi';
+  }
+
   factory TransaksiCucian.fromJson(Map<String, dynamic> json) {
     final kotorList = (json['foto_kotor'] as List<dynamic>? ?? [])
         .map((e) => CucianPhoto.fromJson(Map<String, dynamic>.from(e as Map)))
@@ -57,17 +76,26 @@ class TransaksiCucian {
     final bersihList = (json['foto_bersih'] as List<dynamic>? ?? [])
         .map((e) => CucianPhoto.fromJson(Map<String, dynamic>.from(e as Map)))
         .toList();
+    final historyList = (json['riwayat_status'] as List<dynamic>? ?? [])
+        .map((e) => RiwayatStatus.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
     final localPaths = (json['local_photo_paths'] as List<dynamic>? ?? [])
         .map((e) => e.toString())
         .toList();
 
     return TransaksiCucian(
       idTransaksi: int.tryParse(json['id_transaksi']?.toString() ?? '') ?? 0,
+      kodeTransaksi: _optStr(json['kode_transaksi']),
       clientUid: _optStr(json['client_uid']),
+      idPelanggan: json['id_pelanggan'] == null
+          ? null
+          : int.tryParse(json['id_pelanggan'].toString()),
+      kodePelanggan: _optStr(json['kode_pelanggan']),
       namaPelanggan: (json['nama_pelanggan'] ?? '').toString(),
       noHpPelanggan: _optStr(json['no_hp_pelanggan']),
       alamatJemput: _optStr(json['alamat_jemput']),
       idLaundry: int.tryParse(json['id_laundry']?.toString() ?? '') ?? 0,
+      kodeLaundry: _optStr(json['kode_laundry']),
       namaLaundry: (json['nama_laundry'] ?? '').toString(),
       alamatLaundry: _optStr(json['alamat_laundry']),
       catatanPakaian: _optStr(json['catatan_pakaian']),
@@ -81,6 +109,7 @@ class TransaksiCucian {
       waktuAmbil: _optStr(json['waktu_ambil']),
       fotoKotor: kotorList,
       fotoBersih: bersihList,
+      riwayatStatus: historyList,
       isOfflineDraft: json['is_offline_draft'] == true,
       localPhotoPaths: localPaths,
     );
@@ -89,11 +118,15 @@ class TransaksiCucian {
   Map<String, dynamic> toJson() {
     return {
       'id_transaksi': idTransaksi,
+      'kode_transaksi': kodeTransaksi,
       'client_uid': clientUid,
+      'id_pelanggan': idPelanggan,
+      'kode_pelanggan': kodePelanggan,
       'nama_pelanggan': namaPelanggan,
       'no_hp_pelanggan': noHpPelanggan,
       'alamat_jemput': alamatJemput,
       'id_laundry': idLaundry,
+      'kode_laundry': kodeLaundry,
       'nama_laundry': namaLaundry,
       'alamat_laundry': alamatLaundry,
       'catatan_pakaian': catatanPakaian,
@@ -105,6 +138,7 @@ class TransaksiCucian {
       'waktu_ambil': waktuAmbil,
       'foto_kotor': fotoKotor.map((e) => e.toJson()).toList(),
       'foto_bersih': fotoBersih.map((e) => e.toJson()).toList(),
+      'riwayat_status': riwayatStatus.map((e) => e.toJson()).toList(),
       'is_offline_draft': isOfflineDraft,
       'local_photo_paths': localPhotoPaths,
     };

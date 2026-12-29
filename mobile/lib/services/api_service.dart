@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/laundry_partner.dart';
+import '../models/pelanggan.dart';
 import '../models/picked_photo.dart';
 import '../models/transaksi_cucian.dart';
 import '../utils/formatters.dart';
@@ -129,6 +130,35 @@ class ApiService {
     return DashboardResult(summary: summary, recentActive: recent);
   }
 
+  Future<List<Pelanggan>> fetchCustomers() async {
+    final json = await _getJson('pelanggan_list');
+    final rows = json['data'] as List<dynamic>? ?? [];
+    return rows
+        .map((e) => Pelanggan.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
+  }
+
+  Future<Pelanggan> saveCustomer({
+    int? idPelanggan,
+    required String namaPelanggan,
+    String? noHp,
+    String? alamat,
+  }) async {
+    final json = await _postJson('pelanggan_save', {
+      'id_pelanggan': ?idPelanggan,
+      'nama_pelanggan': namaPelanggan,
+      'no_hp': noHp ?? '',
+      'alamat': alamat ?? '',
+    });
+    return Pelanggan.fromJson(
+      Map<String, dynamic>.from(json['data'] as Map),
+    );
+  }
+
+  Future<void> deleteCustomer(int idPelanggan) async {
+    await _postJson('pelanggan_delete', {'id_pelanggan': idPelanggan});
+  }
+
   Future<List<LaundryPartner>> fetchLaundries() async {
     final json = await _getJson('laundry_list');
     final rows = json['data'] as List<dynamic>? ?? [];
@@ -186,6 +216,7 @@ class ApiService {
   }
 
   Future<TransaksiCucian> createTransaction({
+    int? idPelanggan,
     required String namaPelanggan,
     String? noHpPelanggan,
     String? alamatJemput,
@@ -202,6 +233,9 @@ class ApiService {
     try {
       final request =
           http.MultipartRequest('POST', _endpoint('transaksi_create'));
+      if (idPelanggan != null && idPelanggan > 0) {
+        request.fields['id_pelanggan'] = '$idPelanggan';
+      }
       request.fields['nama_pelanggan'] = namaPelanggan;
       request.fields['no_hp_pelanggan'] = noHpPelanggan ?? '';
       request.fields['alamat_jemput'] = alamatJemput ?? '';

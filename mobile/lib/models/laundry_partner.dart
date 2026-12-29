@@ -1,5 +1,6 @@
 class LaundryPartner {
   final int idLaundry;
+  final String? kodeLaundry;
   final String namaLaundry;
   final String? alamat;
   final String? noHp;
@@ -8,6 +9,7 @@ class LaundryPartner {
 
   const LaundryPartner({
     required this.idLaundry,
+    this.kodeLaundry,
     required this.namaLaundry,
     this.alamat,
     this.noHp,
@@ -18,6 +20,7 @@ class LaundryPartner {
   factory LaundryPartner.fromJson(Map<String, dynamic> json) {
     return LaundryPartner(
       idLaundry: _asInt(json['id_laundry']),
+      kodeLaundry: _nullableText(json['kode_laundry']),
       namaLaundry: (json['nama_laundry'] ?? '').toString(),
       alamat: _nullableText(json['alamat']),
       noHp: _nullableText(json['no_hp']),
@@ -29,6 +32,7 @@ class LaundryPartner {
   Map<String, dynamic> toJson() {
     return {
       'id_laundry': idLaundry,
+      'kode_laundry': kodeLaundry,
       'nama_laundry': namaLaundry,
       'alamat': alamat,
       'no_hp': noHp,

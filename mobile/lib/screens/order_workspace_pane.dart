@@ -74,7 +74,7 @@ class _OrderWorkspacePaneState extends State<OrderWorkspacePane> {
 
       if (q.isNotEmpty) {
         final hay =
-            '${t.namaPelanggan} ${t.namaLaundry} ${t.catatanPakaian ?? ''} ${t.noHpPelanggan ?? ''}'
+            '${t.displayKode} ${t.kodePelanggan ?? ''} ${t.namaPelanggan} ${t.namaLaundry} ${t.catatanPakaian ?? ''} ${t.noHpPelanggan ?? ''}'
                 .toLowerCase();
         if (!hay.contains(q)) return false;
       }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../models/laundry_partner.dart';
+import '../models/pelanggan.dart';
 import '../models/picked_photo.dart';
 import '../state/app_controller.dart';
 import '../utils/formatters.dart';
@@ -29,6 +30,7 @@ class _TambahTransaksiScreenState extends State<TambahTransaksiScreen> {
   final ImagePicker _picker = ImagePicker();
 
   LaundryPartner? _selectedLaundry;
+  Pelanggan? _selectedCustomer;
   String _statusBayar = 'Belum Lunas';
   final List<PickedPhoto> _photos = [];
   bool _isSaving = false;
@@ -161,6 +163,7 @@ class _TambahTransaksiScreenState extends State<TambahTransaksiScreen> {
           int.tryParse(_biayaCtrl.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
 
       final outcome = await widget.controller.createTransaction(
+        idPelanggan: _selectedCustomer?.idPelanggan,
         namaPelanggan: _namaCtrl.text.trim(),
         noHpPelanggan: _hpCtrl.text.trim(),
         alamatJemput: _alamatCtrl.text.trim(),
@@ -216,10 +219,72 @@ class _TambahTransaksiScreenState extends State<TambahTransaksiScreen> {
             _SectionCard(
               title: 'Data Pelanggan & Tujuan',
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (widget.controller.customers.isNotEmpty) ...[
+                    const Text(
+                      'Pelanggan Terdaftar (opsional)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      height: 36,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              label: const Text('Pelanggan Baru'),
+                              selected: _selectedCustomer == null,
+                              onSelected: (_) {
+                                setState(() {
+                                  _selectedCustomer = null;
+                                  _namaCtrl.clear();
+                                  _hpCtrl.clear();
+                                  _alamatCtrl.clear();
+                                });
+                              },
+                            ),
+                          ),
+                          ...widget.controller.customers.map(
+                            (c) => Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ChoiceChip(
+                                label: Text(
+                                    '${c.namaPelanggan} (${c.kodePelanggan})'),
+                                selected: _selectedCustomer?.idPelanggan ==
+                                    c.idPelanggan,
+                                onSelected: (_) {
+                                  setState(() {
+                                    _selectedCustomer = c;
+                                    _namaCtrl.text = c.namaPelanggan;
+                                    _hpCtrl.text = c.noHp ?? '';
+                                    _alamatCtrl.text = c.alamat ?? '';
+                                  });
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   TextFormField(
                     controller: _namaCtrl,
                     textCapitalization: TextCapitalization.words,
+                    onChanged: (value) {
+                      if (_selectedCustomer != null &&
+                          value.trim().toLowerCase() !=
+                              _selectedCustomer!.namaPelanggan.toLowerCase()) {
+                        setState(() => _selectedCustomer = null);
+                      }
+                    },
                     decoration: const InputDecoration(
                       labelText: 'Nama Pelanggan *',
                       prefixIcon: Icon(Icons.person_outline),

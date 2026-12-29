@@ -1,43 +1,27 @@
 # Kurir Laundry Mobile
 
-Aplikasi multi-platform **Flutter** (Android & Chrome Web) untuk kurir laundry tunggal dengan backend **PHP REST API (XAMPP)** dan database **MySQL (`db_kurir_laundry`)**.
+Aplikasi multi-platform **Flutter** (Android & Chrome Web) untuk kurir laundry tunggal dengan backend **PHP REST API (XAMPP)** dan database relasional 5 tabel **MySQL (`db_kurir_laundry`)**.
+
+## Skema Database (Fundamental DB / Normalisasi 3NF)
+1. **`tb_pelanggan`** (`PK: id_pelanggan`, `UNIQUE: kode_pelanggan`) — Master data pelanggan (`PLG-0001`, dst.).
+2. **`tb_laundry`** (`PK: id_laundry`, `UNIQUE: kode_laundry`) — Master data mitra laundry (`LND-0001`, dst.).
+3. **`tb_transaksi`** (`PK: id_transaksi`, `UNIQUE: kode_transaksi`, `FK: id_pelanggan -> tb_pelanggan`, `FK: id_laundry -> tb_laundry`) — Header transaksi cucian (`TRX-YYYYMMDD-0001`).
+4. **`tb_foto_cucian`** (`PK: id_foto`, `FK: id_transaksi -> tb_transaksi`) — Detail foto kondisi kotor (`Kotor`) dan sesudah cuci (`Bersih_Struk`).
+5. **`tb_riwayat_status`** (`PK: id_riwayat`, `FK: id_transaksi -> tb_transaksi`) — Audit log setiap perubahan status cucian.
+6. **`v_transaksi_lengkap`** *(View)* — Ringkasan join seluruh tabel untuk inspeksi cepat di phpMyAdmin/SQL.
 
 ## Fitur Utama
-- **Mode Kombinasi Online + Offline (`sqflite` di Android / `localStorage` di Chrome)**: Terhubung ke XAMPP MySQL serta menyimpan cache baca dan antrean input offline.
-- **Alur Jemput -> Cuci -> Ambil**:
-  - Input order cucian baru disertai multi-foto baju kotor (otomatis dikompresi agar hemat penyimpanan).
-  - Update status (`Dikirim ke Laundry`, `Siap Diambil`, `Selesai Diambil`) serta catat berat, biaya, dan status pembayaran (`Belum Lunas` / `Lunas`).
-  - Saat mengambil cucian dari laundry, kurir dapat langsung mengunggah foto baju bersih & struk (`Bersih_Struk`).
-- **Komparasi Foto Kotor vs. Bersih/Struk**:
-  - Foto baju kotor tetap tersimpan dan dapat dibuka kembali (termasuk fitur *pinch-to-zoom*), baik saat proses cuci berlangsung maupun setelah masuk arsip/database lampau.
-- **Manajemen Mitra Laundry & Pengaturan IP Server**:
-  - Tambah, ubah, dan hapus mitra laundry (`tb_laundry`) langsung dari aplikasi.
-  - Atur alamat IP server XAMPP langsung dari menu **Pengaturan** tanpa perlu build ulang APK.
+- **Mode Kombinasi Online + Offline (`sqflite` di Android / `localStorage` di Chrome)** dengan antrean sinkronisasi anti-duplikat (`client_uid`).
+- **Alur Jemput -> Cuci -> Ambil** beserta pilihan pelanggan terdaftar & manajemen Master Data (Mitra & Pelanggan).
+- **Komparasi Foto Berdampingan (Before / After)** dengan zoom fullscreen dan riwayat audit status.
+- **Tampilan Responsif**: `NavigationRail` + *split-pane* otomatis di Chrome layar lebar, dan navigasi 2-tab ringkas di HP Android.
 
-## Struktur Proyek
-```text
-kurir-laundry/
-├── backend/              # REST API PHP ringan (copy ke C:\xampp\htdocs\kurir-laundry-api)
-├── database/
-│   └── db_kurir_laundry.sql
-├── mobile/               # Proyek Flutter (Android & Chrome Web)
-└── tests/
-    └── test_api_e2e.py   # Pengujian end-to-end REST API
-```
-
-## Cara Menjalankan Backend (XAMPP)
+## Cara Menjalankan
 1. Aktifkan **Apache** dan **MySQL** di XAMPP Control Panel.
 2. Import `database/db_kurir_laundry.sql` melalui phpMyAdmin atau MySQL CLI.
 3. Salin isi folder `backend/` ke `C:\xampp\htdocs\kurir-laundry-api\`.
-4. Cek alamat endpoint di browser: `http://localhost/kurir-laundry-api/index.php?action=ping`.
-
-## Cara Menjalankan di VS Code / Chrome (`flutter run -d chrome`)
-1. Buka folder `mobile` di VS Code:
-   ```powershell
-   code "mobile"
-   ```
-2. Jalankan langsung di Chrome (otomatis memakai `http://localhost/kurir-laundry-api`):
+4. Jalankan di Chrome lewat VS Code (`mobile/`):
    ```powershell
    flutter run -d chrome
    ```
-3. Untuk HP Android lewat Wi-Fi/hotspot yang sama, sesuaikan IP laptop di tab **Pengaturan** (`http://<IPv4-laptop>/kurir-laundry-api`).
+5. Atau pasang APK rilis Android dari folder `releases/`.

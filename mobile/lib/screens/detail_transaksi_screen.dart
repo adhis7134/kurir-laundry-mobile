@@ -29,7 +29,7 @@ class DetailTransaksiScreen extends StatelessWidget {
         title: Text(
           initialTransaksi.isOfflineDraft
               ? 'Antrean Offline'
-              : 'Order #${initialTransaksi.idTransaksi}',
+              : initialTransaksi.displayKode,
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
       ),
@@ -664,6 +664,10 @@ class _DetailTransaksiPaneState extends State<DetailTransaksiPane> {
                     _buildSideBySidePhotoComparison(dirtyPhotos, cleanPhotos),
                     const SizedBox(height: 12),
                     _buildInfoCard(),
+                    if (_tx.riwayatStatus.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      _buildStatusHistoryCard(),
+                    ],
                     const SizedBox(height: 16),
                   ],
                 ),
@@ -706,6 +710,25 @@ class _DetailTransaksiPaneState extends State<DetailTransaksiPane> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        _tx.displayKode,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
                     Text(
                       _tx.namaPelanggan,
                       style: const TextStyle(
@@ -722,7 +745,9 @@ class _DetailTransaksiPaneState extends State<DetailTransaksiPane> {
                         const SizedBox(width: 5),
                         Flexible(
                           child: Text(
-                            _tx.namaLaundry,
+                            _tx.kodeLaundry != null
+                                ? '${_tx.namaLaundry} (${_tx.kodeLaundry})'
+                                : _tx.namaLaundry,
                             style: const TextStyle(
                               fontWeight: FontWeight.w700,
                               color: AppColors.primary,
@@ -909,6 +934,9 @@ class _DetailTransaksiPaneState extends State<DetailTransaksiPane> {
             style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 10),
+          _InfoRow(label: 'Kode Transaksi', value: _tx.displayKode),
+          if (_tx.kodePelanggan != null)
+            _InfoRow(label: 'ID Pelanggan', value: _tx.kodePelanggan!),
           _InfoRow(label: 'Catatan Pakaian', value: _tx.catatanPakaian ?? '-'),
           _InfoRow(label: 'No. HP Pelanggan', value: _tx.noHpPelanggan ?? '-'),
           _InfoRow(label: 'Alamat Jemput', value: _tx.alamatJemput ?? '-'),
@@ -919,6 +947,84 @@ class _DetailTransaksiPaneState extends State<DetailTransaksiPane> {
           _InfoRow(
             label: 'Biaya & Bayar',
             value: '${Formatters.rupiah(_tx.totalBiaya)} • ${_tx.statusBayar}',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatusHistoryCard() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.history_outlined, size: 17, color: AppColors.primary),
+              SizedBox(width: 6),
+              Text(
+                'Riwayat Status (Audit Log)',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ..._tx.riwayatStatus.map(
+            (item) => Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 3),
+                    child: Icon(
+                      Icons.circle,
+                      size: 8,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.statusSebelumnya == null
+                              ? item.statusBaru
+                              : '${item.statusSebelumnya} -> ${item.statusBaru}',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textDark,
+                          ),
+                        ),
+                        if (item.keterangan != null)
+                          Text(
+                            item.keterangan!,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        Text(
+                          Formatters.dateTimeShort(item.waktuUbah),
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),

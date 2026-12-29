@@ -1,4 +1,5 @@
 import '../models/laundry_partner.dart';
+import '../models/pelanggan.dart';
 import '../models/picked_photo.dart';
 import '../models/transaksi_cucian.dart';
 import 'local_storage_io.dart'
@@ -20,6 +21,9 @@ abstract class LocalStorageService {
   Future<void> setServerUrl(String url);
   Future<String?> getLastSyncAt();
   Future<void> setLastSyncAt(String isoTime);
+
+  Future<void> saveCustomersCache(List<Pelanggan> items);
+  Future<List<Pelanggan>> loadCustomersCache();
 
   Future<void> saveLaundriesCache(List<LaundryPartner> items);
   Future<List<LaundryPartner>> loadLaundriesCache();
