@@ -231,47 +231,45 @@ class _TambahTransaksiScreenState extends State<TambahTransaksiScreen> {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    SizedBox(
-                      height: 36,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: ChoiceChip(
-                              label: const Text('Pelanggan Baru'),
-                              selected: _selectedCustomer == null,
-                              onSelected: (_) {
-                                setState(() {
-                                  _selectedCustomer = null;
-                                  _namaCtrl.clear();
-                                  _hpCtrl.clear();
-                                  _alamatCtrl.clear();
-                                });
-                              },
-                            ),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        ChoiceChip(
+                          label: const Text('Pelanggan Baru'),
+                          selected: _selectedCustomer == null,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          visualDensity: VisualDensity.compact,
+                          onSelected: (_) {
+                            setState(() {
+                              _selectedCustomer = null;
+                              _namaCtrl.clear();
+                              _hpCtrl.clear();
+                              _alamatCtrl.clear();
+                            });
+                          },
+                        ),
+                        ...widget.controller.customers.map(
+                          (c) => ChoiceChip(
+                            label: Text(
+                                '${c.namaPelanggan} (${c.kodePelanggan})'),
+                            selected:
+                                _selectedCustomer?.idPelanggan == c.idPelanggan,
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                            visualDensity: VisualDensity.compact,
+                            onSelected: (_) {
+                              setState(() {
+                                _selectedCustomer = c;
+                                _namaCtrl.text = c.namaPelanggan;
+                                _hpCtrl.text = c.noHp ?? '';
+                                _alamatCtrl.text = c.alamat ?? '';
+                              });
+                            },
                           ),
-                          ...widget.controller.customers.map(
-                            (c) => Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: ChoiceChip(
-                                label: Text(
-                                    '${c.namaPelanggan} (${c.kodePelanggan})'),
-                                selected: _selectedCustomer?.idPelanggan ==
-                                    c.idPelanggan,
-                                onSelected: (_) {
-                                  setState(() {
-                                    _selectedCustomer = c;
-                                    _namaCtrl.text = c.namaPelanggan;
-                                    _hpCtrl.text = c.noHp ?? '';
-                                    _alamatCtrl.text = c.alamat ?? '';
-                                  });
-                                },
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 12),
                   ],

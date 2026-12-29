@@ -10,6 +10,7 @@ import 'package:kurir_laundry_app/models/laundry_partner.dart';
 import 'package:kurir_laundry_app/models/pelanggan.dart';
 import 'package:kurir_laundry_app/models/picked_photo.dart';
 import 'package:kurir_laundry_app/models/transaksi_cucian.dart';
+import 'package:kurir_laundry_app/screens/order_workspace_pane.dart';
 import 'package:kurir_laundry_app/services/api_service.dart';
 import 'package:kurir_laundry_app/services/local_storage_service.dart';
 import 'package:kurir_laundry_app/state/app_controller.dart';
@@ -364,6 +365,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.text('Aktif (1)'), findsOneWidget);
+    expect(find.text('Dikirim (0)'), findsOneWidget);
+    expect(find.text('Siap Ambil (1)'), findsOneWidget);
+    expect(find.text('Belum Lunas (1)'), findsOneWidget);
+    expect(
+      tester.getTopRight(find.text('Belum Lunas (1)')).dx,
+      lessThanOrEqualTo(
+        tester.getTopRight(find.byType(OrderWorkspacePane)).dx,
+      ),
+    );
     expect(find.text('Komparasi Foto (Before / After)'), findsOneWidget);
     expect(find.text('Sebelum (Kotor) (0)'), findsOneWidget);
     expect(find.text('Sesudah (Bersih) (0)'), findsOneWidget);

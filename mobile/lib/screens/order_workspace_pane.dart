@@ -129,9 +129,11 @@ class _OrderWorkspacePaneState extends State<OrderWorkspacePane> {
     return Column(
       children: [
         Container(
+          width: double.infinity,
           color: Colors.white,
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
@@ -206,38 +208,36 @@ class _OrderWorkspacePaneState extends State<OrderWorkspacePane> {
                 ],
               ),
               const SizedBox(height: 10),
-              SizedBox(
-                height: 34,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: widget.isArchiveMode
-                      ? [
-                          _pill('all', 'Semua Arsip (${base.length})'),
-                          _pill(
-                            'lunas',
-                            'Lunas (${base.where((t) => t.isLunas).length})',
-                          ),
-                          _pill(
-                            'unpaid',
-                            'Belum Lunas (${base.where((t) => !t.isLunas).length})',
-                          ),
-                        ]
-                      : [
-                          _pill('all', 'Aktif (${base.length})'),
-                          _pill(
-                            'dikirim',
-                            'Dikirim (${base.where((t) => t.status == 'Dikirim ke Laundry').length})',
-                          ),
-                          _pill(
-                            'siap',
-                            'Siap Ambil (${base.where((t) => t.status == 'Siap Diambil').length})',
-                          ),
-                          _pill(
-                            'unpaid',
-                            'Belum Lunas (${base.where((t) => !t.isLunas).length})',
-                          ),
-                        ],
-                ),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: widget.isArchiveMode
+                    ? [
+                        _pill('all', 'Semua Arsip (${base.length})'),
+                        _pill(
+                          'lunas',
+                          'Lunas (${base.where((t) => t.isLunas).length})',
+                        ),
+                        _pill(
+                          'unpaid',
+                          'Belum Lunas (${base.where((t) => !t.isLunas).length})',
+                        ),
+                      ]
+                    : [
+                        _pill('all', 'Aktif (${base.length})'),
+                        _pill(
+                          'dikirim',
+                          'Dikirim (${base.where((t) => t.status == 'Dikirim ke Laundry').length})',
+                        ),
+                        _pill(
+                          'siap',
+                          'Siap Ambil (${base.where((t) => t.status == 'Siap Diambil').length})',
+                        ),
+                        _pill(
+                          'unpaid',
+                          'Belum Lunas (${base.where((t) => !t.isLunas).length})',
+                        ),
+                      ],
               ),
             ],
           ),
@@ -385,19 +385,17 @@ class _OrderWorkspacePaneState extends State<OrderWorkspacePane> {
 
   Widget _pill(String value, String label) {
     final selected = _subFilter == value;
-    return Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: ChoiceChip(
-        label: Text(label),
-        selected: selected,
-        visualDensity: VisualDensity.compact,
-        onSelected: (_) => setState(() => _subFilter = value),
-        selectedColor: AppColors.primaryLight,
-        labelStyle: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: selected ? AppColors.primary : AppColors.textMuted,
-        ),
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.compact,
+      onSelected: (_) => setState(() => _subFilter = value),
+      selectedColor: AppColors.primaryLight,
+      labelStyle: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: selected ? AppColors.primary : AppColors.textMuted,
       ),
     );
   }
